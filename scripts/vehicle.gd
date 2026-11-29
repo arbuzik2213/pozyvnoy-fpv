@@ -70,7 +70,7 @@ func _ready() -> void:
 		var b := mi.get_aabb()
 		a = b if first else a.merge(b)
 		first = false
-		mi.visibility_range_end = 900.0
+		mi.visibility_range_end = 700.0
 		if kind.ends_with("_civ") and kind != "pickup_civ":
 			_tint(mi, Color(0.75, 0.8, 0.9))
 	if not first:
@@ -139,11 +139,11 @@ func _physics_process(dt: float) -> void:
 	if enemy and bool(info["gun"]) and _seen > 0.8 and _vis and dist < 260.0 and _cool <= 0.0:
 		if _burst <= 0:
 			_burst = 7
-			_cool = randf_range(0.7, 1.6)
+			_cool = randf_range(1.0, 2.2)
 		else:
 			_burst -= 1
 			_cool = 0.085
-			flight.enemy_shot(global_position + Vector3(0, _size.y + 0.3, 0), 850.0, 0.0125, 0.4)
+			flight.enemy_shot(global_position + Vector3(0, _size.y + 0.3, 0), 850.0, 0.021, 0.3)
 
 func _drive(dt: float, scared: bool, dist: float) -> void:
 	if path.size() < 2 or float(info["speed"]) <= 0.0:

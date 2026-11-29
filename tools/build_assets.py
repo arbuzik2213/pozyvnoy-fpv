@@ -17,6 +17,21 @@ def load(n):
             bpy.data.objects.remove(o)
 
 
+def lit():
+    """Сканы приходят без освещения (unlit): переделать в обычный материал."""
+    for m in bpy.data.materials:
+        if not m.use_nodes or any(n.type == 'BSDF_PRINCIPLED' for n in m.node_tree.nodes):
+            continue
+        nt = m.node_tree
+        tx = [n for n in nt.nodes if n.type == 'TEX_IMAGE' and n.image]
+        out = [n for n in nt.nodes if n.type == 'OUTPUT_MATERIAL'][0]
+        b = nt.nodes.new('ShaderNodeBsdfPrincipled')
+        b.inputs['Roughness'].default_value = .85
+        if tx:
+            nt.links.new(tx[0].outputs[0], b.inputs['Base Color'])
+        nt.links.new(b.outputs[0], out.inputs[0])
+
+
 def meshes():
     return [o for o in bpy.context.scene.objects if o.type == 'MESH']
 
@@ -222,6 +237,7 @@ def olive():
 
 def simple(n, src, yaw=0, size=None, axis=1, scale=None, n_tri=9000, px=512, drop=(), sink=0.0, camo=None, army=False):
     load(src)
+    lit()
     if army:
         olive()
     for o in meshes():

@@ -143,7 +143,7 @@ func _environment() -> void:
 	sun.rotation_degrees = Vector3(-9 if Game.weather == "dusk" else -46, 38, 0)
 	sun.shadow_enabled = Game.weather in ["clear", "dusk", "windy"]
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	sun.directional_shadow_max_distance = [70.0, 130.0, 220.0][clampi(Game.quality, 0, 2)]
+	sun.directional_shadow_max_distance = [45.0, 80.0, 160.0][clampi(Game.quality, 0, 2)]
 	sun.shadow_bias = 0.06
 	add_child(sun)
 
@@ -722,10 +722,14 @@ func _look(p: Vector3, at: Vector3) -> void:
 
 func _autotest() -> void:
 	set_process(false)
+	get_viewport().msaa_3d = Viewport.MSAA_DISABLED
 	_hud_update()
 	await get_tree().create_timer(0.5).timeout
 	_camera(1.0)
 	var id := Game.autotest
+	if id == "clear":
+		for rr: Vehicle in get_tree().get_nodes_in_group("vehicle"):
+			rr.set_meta("k", rr.kind)
 	await _snap(id + "_home")
 	_hud.visible = false
 	osd.visible = false

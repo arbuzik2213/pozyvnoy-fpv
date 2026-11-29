@@ -28,13 +28,14 @@ void fragment() {
 	vec3 s = mix(texture(soil_a, p * 0.2).rgb, texture(soil_a, p.yx * 0.029).rgb, 0.4);
 	g *= mix(vec3(0.50, 0.58, 0.40), vec3(0.74, 0.74, 0.52), n1);
 	g = mix(g, g * vec3(1.12, 1.0, 0.82), smoothstep(0.55, 0.8, n2 * 0.5 + n1 * 0.5));
-	g = mix(vec3(dot(g, vec3(0.33))), g, 0.72);
+	float gl = dot(g, vec3(0.3, 0.55, 0.15));
+	g = mix(g, gl * mix(vec3(0.66, 0.92, 0.36), vec3(1.0, 0.98, 0.52), smoothstep(0.3, 0.8, n1)), 0.72) * 0.92;
 	d = mix(vec3(dot(d, vec3(0.33))), d, 0.7);
 	// борозды пашни
 	float fur = sin((p.x * 0.8 + p.y * 0.6) * 5.2 + n2 * 1.5);
 	float far = smoothstep(220.0, 40.0, length(VERTEX));
 	s *= 0.62 + 0.14 * fur * far;
-	float gm = smoothstep(0.35, 0.65, m.g + (n2 - 0.5) * 0.5);
+	float gm = smoothstep(0.35, 0.65, m.g + (n2 - 0.5) * 0.7);
 	float bm = smoothstep(0.4, 0.6, m.b + (n2 - 0.5) * 0.08);
 	vec3 col = mix(g, s, bm);
 	col = mix(col, d * 0.85, gm);

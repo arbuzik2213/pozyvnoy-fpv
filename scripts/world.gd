@@ -344,7 +344,7 @@ func put_solid(model: String, x: float, z: float, yaw := 0.0, sc := 1.0, shrink 
 
 func _flush() -> void:
 	# MultiMesh кусками по 256 м: отсечение и дальность видимости
-	var far := {"grass": 70.0, "shrub_a": 110.0, "shrub_b": 110.0, "birch_a": 170.0, "birch_b": 170.0, "birch_c": 170.0, "pine_a": 170.0, "crate": 200.0, "sandbags": 260.0, "tyre": 150.0}
+	var far := {"grass": 42.0, "shrub_a": 75.0, "shrub_b": 75.0, "birch_a": 125.0, "birch_b": 125.0, "birch_c": 125.0, "pine_a": 125.0, "crate": 200.0, "sandbags": 260.0, "tyre": 150.0}
 	var q := [0.6, 1.0, 1.5][clampi(Game.quality, 0, 2)] as float
 	for k in _inst:
 		var mesh := Mats.mesh(k)
@@ -374,7 +374,7 @@ func _flush() -> void:
 			if far.has(k):
 				mi.visibility_range_end = far[k] * q + cs * 0.5
 				mi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
-			if k == "grass":
+			if k == "grass" or k.begins_with("shrub"):
 				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			add_child(mi)
 			# дальние деревья: плоские силуэты с рендера самой модели
@@ -484,7 +484,7 @@ func _dugout(p: Vector3, yaw: float) -> void:
 	s.is_hemisphere = false
 	mound.mesh = s
 	mound.scale = Vector3(1.0, 0.75, 0.9)
-	mound.position.y = -0.35
+	mound.position.y = 0.1
 	mound.material_override = Mats.world("brown_mud_leaves_01", 3.0)
 	n.add_child(mound)
 	var logm := CylinderMesh.new()
@@ -563,16 +563,19 @@ func _make_farm() -> void:
 func _make_village() -> void:
 	var d := (street[1] - street[0]).normalized()
 	var s := d.orthogonal()
-	for i in range(-5, 6):
+	for i in range(-9, 10):
 		for k: float in [-1.0, 1.0]:
 			if rng.randf() < 0.12:
 				continue
-			var p := center + d * (i * 44.0 + rng.randf_range(-6, 6)) + s * k * rng.randf_range(19, 25)
+			var p := center + d * (i * 26.0 + rng.randf_range(-4, 4)) + s * k * rng.randf_range(17, 22)
 			if on_road(p):
 				continue
 			var yaw := -d.angle() + (0.0 if k > 0 else PI) + rng.randf_range(-0.1, 0.1)
 			put_solid(["house_scan", "house_old", "house_wood", "ruin_small", "house_old"][rng.randi() % 5], p.x, p.y, yaw)
-			_fence(p - s * k * 9.0 - d * 14.0, p - s * k * 9.0 + d * 12.0)
+			_fence(p - s * k * 9.0 - d * 12.0, p - s * k * 9.0 + d * 11.0)
+			var back := p + s * k * rng.randf_range(36, 60) + d * rng.randf_range(-8, 8)
+			if rng.randf() < 0.55 and not on_road(back):
+				put_solid(["house_wood", "house_old", "house_scan"][rng.randi() % 3], back.x, back.y, yaw + rng.randf_range(-0.4, 0.4))
 			if rng.randf() < 0.5:
 				put(["crate", "tyre", "generator"][rng.randi() % 3], p.x + d.x * 10.0, p.y + d.y * 10.0, rng.randf() * TAU)
 	put_solid("ruin_wall", center.x + 75, center.y - 45, 0.7)

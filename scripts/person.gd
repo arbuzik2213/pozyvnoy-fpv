@@ -57,7 +57,7 @@ func _ready() -> void:
 	if role != "civil":
 		Team.dress(m, model.right(2), _rng)
 	for mi: MeshInstance3D in m.find_children("*", "MeshInstance3D", true, false):
-		mi.visibility_range_end = 420.0
+		mi.visibility_range_end = 260.0
 	var ap := m.find_children("*", "AnimationPlayer", true, false)
 	if ap.size() > 0:
 		_anim = ap[0]
@@ -253,7 +253,7 @@ func _shoot() -> void:
 		return
 	if _burst <= 0:
 		_burst = _rng.randi_range(2, 6)
-		_cool = _rng.randf_range(0.35, 1.0)
+		_cool = _rng.randf_range(0.6, 1.6)
 		return
 	_burst -= 1
 	_mag -= 1
@@ -261,7 +261,7 @@ func _shoot() -> void:
 	if _mag <= 0:
 		_mag = 30
 		_cool = 3.2
-	flight.enemy_shot(global_position + Vector3(0, 1.5, 0) + to.normalized() * 0.7, 880.0, lerpf(0.020, 0.009, skill), 0.28)
+	flight.enemy_shot(global_position + Vector3(0, 1.5, 0) + to.normalized() * 0.7, 880.0, lerpf(0.032, 0.016, skill), 0.22)
 
 func die() -> void:
 	if state == DEAD:
