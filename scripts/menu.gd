@@ -504,7 +504,7 @@ func _pick_item(p: Vector2) -> void:
 		_hand.omni_range = 2.0
 		cam.add_child(_hand)
 		_hand.position = Vector3(0.25, 0.3, 0.1)
-	_hand.light_energy = 1.7
+	_hand.light_energy = 0.8
 	var t := create_tween().set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
 	t.tween_property(best["n"], "global_transform", _held_xf(), 0.55)
 	t.tween_callback(func() -> void:

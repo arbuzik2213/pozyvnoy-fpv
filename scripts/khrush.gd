@@ -190,7 +190,7 @@ func _commit() -> void:
 	soot.roughness = 1.0
 	var mats := {"wall": Mats.world("preconcrete_wall_001", 3.2, tint), "seam": Mats.flat(Color(0.42, 0.41, 0.38)), "glass": glass,
 		"dark": Mats.flat(Color(0.015, 0.014, 0.013)), "inside": Mats.world("damaged_plaster", 2.6, Color(0.62, 0.58, 0.5)),
-		"slab": Mats.world("concrete_wall_006", 2.4, Color(0.75, 0.73, 0.7)), "soot": soot, "brick": Mats.world("brick_wall_006", 1.8), "wood": Mats.world("brown_planks_03", 1.6)}
+		"slab": Mats.world("preconcrete_wall_001", 2.8, Color(0.58, 0.56, 0.54)), "soot": soot, "brick": Mats.world("brick_wall_006", 1.8), "wood": Mats.world("brown_planks_03", 1.6)}
 	var mesh := ArrayMesh.new()
 	for k in _v:
 		var st: SurfaceTool = _v[k]

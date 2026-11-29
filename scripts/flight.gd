@@ -1342,6 +1342,15 @@ func _autotest() -> void:
 		printerr("PHYS walker moved ", snappedf(w0.global_position.distance_to(wp0), 0.1), " state ", w0.state)
 		_hud.visible = false
 		_look(world.on(world.city.x, world.city.y, 7.0) + Vector3(world.m2(0.7071, 0.7071).x, 0, world.m2(0.7071, 0.7071).y) * 8.0, world.on(world.city.x, world.city.y, 1.0) - Vector3(world.m2(0.7071, 0.7071).x, 0, world.m2(0.7071, 0.7071).y) * 40.0)
+		drone.freeze = true
+		drone.global_position = cam.global_position + Vector3(0, 60, 0)
+		for q in 40:
+			_tick_all(0.1)
+			await get_tree().process_frame
+		var seen_ := 0
+		for pp in persons:
+			seen_ += int(pp.visible and pp.global_position.distance_to(cam.global_position) < 170.0)
+		printerr("PHYS people near ", seen_)
 		await _snap(id + "_citystreet")
 		var yd := world.city + world.m2(0.7071, 0.7071) * 72.0 + world.m2(0.7071, 0.7071).orthogonal() * 57.0
 		_look(world.on(yd.x + 16.0, yd.y + 14.0, 8.0), world.on(yd.x, yd.y, 1.0))
