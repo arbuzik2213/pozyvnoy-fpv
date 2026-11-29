@@ -1,0 +1,19 @@
+name: Inspect models
+on: workflow_dispatch
+permissions: {contents: read}
+jobs:
+  i:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with: {path: raw, key: raw-2}
+      - run: |
+          python3 tools/fetch.py
+          sudo apt-get update -qq; sudo apt-get install -y -qq libegl1 libgl1 libxkbcommon0 libsm6 libxi6 libxxf86vm1 libxfixes3 python3-pil >/dev/null
+          curl -sL https://download.blender.org/release/Blender4.4/blender-4.4.3-linux-x64.tar.xz | tar xJ -C /tmp
+          /tmp/blender-4.4.3-linux-x64/blender -b --factory-startup -P tools/inspect_models.py > out.log 2>&1 || true
+          mkdir -p out; grep -E "^##|Error" out.log > out/info.txt; tail -5 out.log; /usr/bin/python3 tools/sheet.py; du -sh raw
+      - uses: actions/upload-artifact@v4
+        with: {name: inspect, path: "out/*.[jt]*", retention-days: 5}

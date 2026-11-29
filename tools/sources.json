@@ -1,0 +1,240 @@
+{
+ "t90": {
+  "path": "glbs/000-014/8f577602505248f79e2b8a95f24b33fb.glb",
+  "uid": "8f577602505248f79e2b8a95f24b33fb",
+  "name": "T90",
+  "user": "Ring1",
+  "lic": "by"
+ },
+ "t72": {
+  "path": "glbs/000-069/08c04de92fba4327a96c8c7861195ec2.glb",
+  "uid": "08c04de92fba4327a96c8c7861195ec2",
+  "name": "T-72 Raw Scan from Fort Hood Museum",
+  "user": "ActionScripter",
+  "lic": "by"
+ },
+ "wreck": {
+  "path": "glbs/000-021/de7314b7a10b442a8911d6e37c131c86.glb",
+  "uid": "de7314b7a10b442a8911d6e37c131c86",
+  "name": "Destroyed T-90M during the Ukrainian-Russian war",
+  "user": "evt22",
+  "lic": "by"
+ },
+ "btr80": {
+  "path": "glbs/000-050/dfd734a9ae4343fc8f572b11fe09ead3.glb",
+  "uid": "dfd734a9ae4343fc8f572b11fe09ead3",
+  "name": "BTR-80 RKHM",
+  "user": "perceval-66",
+  "lic": "by"
+ },
+ "mtlb": {
+  "path": "glbs/000-144/369d8a7eb1ed4daeaa52843ba7563beb.glb",
+  "uid": "369d8a7eb1ed4daeaa52843ba7563beb",
+  "name": "MTLB",
+  "user": "citizensnip",
+  "lic": "by"
+ },
+ "m109": {
+  "path": "glbs/000-052/3a3fe13e103a490f989e2192b1998d06.glb",
+  "uid": "3a3fe13e103a490f989e2192b1998d06",
+  "name": "Howitzer Artillery Tank",
+  "user": "lauwersmathias",
+  "lic": "by"
+ },
+ "btr82": {
+  "path": "glbs/000-157/c6be53b6203042bca827ae3d934a057f.glb",
+  "uid": "c6be53b6203042bca827ae3d934a057f",
+  "name": "BTR82",
+  "user": "xuzhengya1995",
+  "lic": "by"
+ },
+ "kamaz": {
+  "path": "glbs/000-046/bdc8eb3e2a10409bafdfa85fca906204.glb",
+  "uid": "bdc8eb3e2a10409bafdfa85fca906204",
+  "name": "KAMAZ",
+  "user": "Lolik123654",
+  "lic": "by"
+ },
+ "uaz": {
+  "path": "glbs/000-028/575bb83f8f03456dae21ccd06d67d19c.glb",
+  "uid": "575bb83f8f03456dae21ccd06d67d19c",
+  "name": "UAZ 469",
+  "user": "animefunzone",
+  "lic": "by"
+ },
+ "m777": {
+  "path": "glbs/000-014/2a2c381888ef4e4790ed883cddda0aca.glb",
+  "uid": "2a2c381888ef4e4790ed883cddda0aca",
+  "name": "M777 howitzer",
+  "user": "miloschnack",
+  "lic": "by"
+ },
+ "sol_ua": {
+  "path": "glbs/000-083/94f74f6bdd994733a8a40c7ff088e12f.glb",
+  "uid": "94f74f6bdd994733a8a40c7ff088e12f",
+  "name": "Ukrainian Soldier",
+  "user": "doctortex",
+  "lic": "by"
+ },
+ "sol_ru": {
+  "path": "glbs/000-084/e9aa211b67264dc086af1d2f4d4e3d84.glb",
+  "uid": "e9aa211b67264dc086af1d2f4d4e3d84",
+  "name": "Russian Soldier",
+  "user": "doctortex",
+  "lic": "by"
+ },
+ "civ_f": {
+  "path": "glbs/000-020/53e877e1b0f0446bbbf82809b185a215.glb",
+  "uid": "53e877e1b0f0446bbbf82809b185a215",
+  "name": "Female civilian v1",
+  "user": "devdesgames",
+  "lic": "by"
+ },
+ "civ_w": {
+  "path": "glbs/000-019/06ef6cfe922c45bf865045c6ad04e623.glb",
+  "uid": "06ef6cfe922c45bf865045c6ad04e623",
+  "name": "Farmer Worksuit FREE 3D MODEL",
+  "user": "free3dmodels",
+  "lic": "by"
+ },
+ "civ_m": {
+  "path": "glbs/000-000/03474c14b2f046cab8c6271a1a013bff.glb",
+  "uid": "03474c14b2f046cab8c6271a1a013bff",
+  "name": "Male Civilian 8.1",
+  "user": "nomanalidude",
+  "lic": "by"
+ },
+ "chicken": {
+  "path": "glbs/000-080/98830a78e8c54354a7fbe5ca8346fbf9.glb",
+  "uid": "98830a78e8c54354a7fbe5ca8346fbf9",
+  "name": "Chicken",
+  "user": "pooiloui2",
+  "lic": "by"
+ },
+ "house_scan": {
+  "path": "glbs/000-058/26516a817a1746d190527ae3f6e317a1.glb",
+  "uid": "26516a817a1746d190527ae3f6e317a1",
+  "name": "Old abandoned house",
+  "user": "nedo",
+  "lic": "by"
+ },
+ "house_wood": {
+  "path": "glbs/000-002/32928796ada54eddaf2e9ae9d3cdf026.glb",
+  "uid": "32928796ada54eddaf2e9ae9d3cdf026",
+  "name": "destroyed house",
+  "user": "chanmagomed",
+  "lic": "by"
+ },
+ "house_old": {
+  "path": "glbs/000-107/2f220af6ed4a45c792574da843093c3f.glb",
+  "uid": "2f220af6ed4a45c792574da843093c3f",
+  "name": "Abandoned house",
+  "user": "Linker_34",
+  "lic": "by"
+ },
+ "khrush": {
+  "path": "glbs/000-010/4c759da8b8914ec4924f68ee9cc3cbd5.glb",
+  "uid": "4c759da8b8914ec4924f68ee9cc3cbd5",
+  "name": "Khrushchevka",
+  "user": "quizzes",
+  "lic": "by"
+ },
+ "block9": {
+  "path": "glbs/000-005/1aa481727ca54c59834a4f311b43e0cd.glb",
+  "uid": "1aa481727ca54c59834a4f311b43e0cd",
+  "name": "Abandoned building",
+  "user": "EmilioPa",
+  "lic": "by"
+ },
+ "ruin_wall": {
+  "path": "glbs/000-008/188b8f7be09f457ca4a8c7b21da33c49.glb",
+  "uid": "188b8f7be09f457ca4a8c7b21da33c49",
+  "name": "Ruined house wall facade",
+  "user": "matousekfoto",
+  "lic": "by"
+ },
+ "ruin_small": {
+  "path": "glbs/000-061/14c79f1a4d8548acb6592072549569ff.glb",
+  "uid": "14c79f1a4d8548acb6592072549569ff",
+  "name": "Ruined Building",
+  "user": "grox777",
+  "lic": "by"
+ },
+ "vaz": {
+  "path": "glbs/000-047/ba563a31b4754a66a5f0e7f893145922.glb",
+  "uid": "ba563a31b4754a66a5f0e7f893145922",
+  "name": "VAZ-2104 FREE",
+  "user": "SevKa",
+  "lic": "by"
+ },
+ "lada": {
+  "path": "glbs/000-058/300e85f5786f48b3abd5f8ab3851c3a1.glb",
+  "uid": "300e85f5786f48b3abd5f8ab3851c3a1",
+  "name": "Lada Riva 1986",
+  "user": "pinokio21",
+  "lic": "by"
+ },
+ "sandbags": {
+  "path": "glbs/000-039/8cda4370170746d393aa311a7c080c50.glb",
+  "uid": "8cda4370170746d393aa311a7c080c50",
+  "name": "Sandbags",
+  "user": "Evanz",
+  "lic": "by"
+ },
+ "crate": {
+  "path": "glbs/000-008/6a834e917e4f4194a29e9f66e6915d8a.glb",
+  "uid": "6a834e917e4f4194a29e9f66e6915d8a",
+  "name": "Old Ammo Crate",
+  "user": "pajamakeke",
+  "lic": "by"
+ },
+ "antenna": {
+  "path": "glbs/000-013/86303d7c8cb442c2bcd138abe2b01c9f.glb",
+  "uid": "86303d7c8cb442c2bcd138abe2b01c9f",
+  "name": "Rusted Antennas",
+  "user": "Blank2574",
+  "lic": "by"
+ },
+ "ak": {
+  "path": "glbs/000-075/9084c3bae8224d338103997bc3101480.glb",
+  "uid": "9084c3bae8224d338103997bc3101480",
+  "name": "AK-74M Assault Rifle",
+  "user": "FJH",
+  "lic": "by"
+ },
+ "drone": {
+  "path": "glbs/000-040/dccc3772dffe4daba458cf5ad75f6752.glb",
+  "uid": "dccc3772dffe4daba458cf5ad75f6752",
+  "name": "Drone",
+  "user": "GreenG",
+  "lic": "by"
+ },
+ "s9": {
+  "path": "glbs/000-128/cf3ed83c1b87486d90435f54c074e16e.glb",
+  "uid": "cf3ed83c1b87486d90435f54c074e16e",
+  "name": "S9 Mini Drone",
+  "user": "VapTor",
+  "lic": "by"
+ },
+ "birch": {
+  "path": "glbs/000-016/de6263e5400b4a52a795decf84f06575.glb",
+  "uid": "de6263e5400b4a52a795decf84f06575",
+  "name": "Birch trees",
+  "user": "Igor_K.",
+  "lic": "by"
+ },
+ "pines": {
+  "path": "glbs/000-056/99fb6a37547840e3a295689df032ba28.glb",
+  "uid": "99fb6a37547840e3a295689df032ba28",
+  "name": "Low Poly Pine Tree",
+  "user": "winwoods",
+  "lic": "by"
+ },
+ "wreck2": {
+  "path": "glbs/000-121/7d1a676398b04bc3a32bca7c3f26f970.glb",
+  "uid": "7d1a676398b04bc3a32bca7c3f26f970",
+  "name": "ukraine war destroyed 2S3 Akatsiya cannon",
+  "user": "looppy",
+  "lic": "by"
+ }
+}

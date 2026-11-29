@@ -1,0 +1,6 @@
+.tmp/
+raw/
+out/
+.godot/
+build/
+*.apk
