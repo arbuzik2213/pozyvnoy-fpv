@@ -535,6 +535,107 @@ def grass():
     render('grass', [o])
 
 
+def fpv():
+    """Свой FPV-квадрокоптер: рама X, моторы, винты, батарея, камера, заряд. Он же на иконке."""
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    M = {}
+    for n, c, r, me in (('carbon', (.018, .018, .02), .42, .2), ('metal', (.35, .36, .38), .3, .9), ('org', (.85, .30, .03), .4, 0), ('bat', (.04, .045, .05), .6, 0),
+                        ('lens', (.01, .02, .05), .05, .4), ('prop', (.05, .055, .05), .35, 0), ('wire', (.5, .03, .02), .5, 0), ('warh', (.16, .18, .09), .6, .1)):
+        m = bpy.data.materials.new(n)
+        m.use_nodes = True
+        b = m.node_tree.nodes['Principled BSDF']
+        b.inputs['Base Color'].default_value = (*c, 1)
+        b.inputs['Roughness'].default_value = r
+        b.inputs['Metallic'].default_value = me
+        M[n] = m
+
+    def fin(m, bev=.0015):
+        o = bpy.context.object
+        bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+        if bev:
+            x = o.modifiers.new('b', 'BEVEL')
+            x.width, x.segments = bev, 2
+            bpy.ops.object.modifier_apply(modifier='b')
+        o.data.materials.append(M[m])
+        return o
+
+    def box(m, p, d, rz=0, rx=0, bev=.0015):
+        bpy.ops.mesh.primitive_cube_add(size=1, location=p, rotation=(rx, 0, rz), scale=d)
+        return fin(m, bev)
+
+    def cyl(m, p, r, h, rot=(0, 0, 0), seg=28, bev=.001):
+        bpy.ops.mesh.primitive_cylinder_add(radius=r, depth=h, vertices=seg, location=p, rotation=rot)
+        return fin(m, bev)
+    box('carbon', (0, 0, .03), (.06, .2, .004))
+    box('carbon', (0, 0, .062), (.052, .19, .003))
+    for x in (-.02, .02):
+        for y in (-.08, -.02, .04, .085):
+            cyl('org', (x, y, .046), .003, .03)
+    box('wire', (0, -.01, .042), (.036, .036, .008))
+    box('carbon', (0, .04, .042), (.03, .03, .012))
+    for a in range(4):
+        t = math.pi / 4 + a * math.pi / 2
+        c, s_ = math.cos(t), math.sin(t)
+        box('carbon', (c * .085, s_ * .085, .03), (.17, .022, .006), t)
+        x, y = c * .16, s_ * .16
+        cyl('carbon', (x, y, .033), .022, .006)
+        cyl('metal', (x, y, .044), .0165, .018)
+        cyl('org', (x, y, .052), .0168, .004)
+        cyl('metal', (x, y, .064), .004, .016)
+        for k in range(3):
+            q = t * 3 + k * 2.094
+            for j in range(5):
+                r = .012 + j * .0165
+                w = (.012, .017, .018, .015, .009)[j]
+                box('prop', (x + math.cos(q) * (r + .008), y + math.sin(q) * (r + .008), .066), (.018, w, .0022), q, .28 - j * .04, 0)
+        box('wire', (c * .07, s_ * .07, .0345), (.12, .004, .003), t, 0, 0)
+    box('bat', (0, -.005, .085), (.05, .13, .038), bev=.004)
+    box('org', (0, -.005, .085), (.0515, .014, .0395), bev=.002)
+    box('org', (0, .045, .085), (.0515, .010, .0395), bev=.002)
+    box('carbon', (-.02, .105, .05), (.003, .03, .034))
+    box('carbon', (.02, .105, .05), (.003, .03, .034))
+    box('bat', (0, .112, .05), (.024, .022, .024), 0, .35)
+    cyl('metal', (0, .126, .054), .009, .012, (math.pi / 2 + .35, 0, 0))
+    cyl('lens', (0, .133, .0565), .0075, .004, (math.pi / 2 + .35, 0, 0))
+    cyl('warh', (0, .03, .0), .022, .16, (math.pi / 2, 0, 0))
+    bpy.ops.mesh.primitive_cone_add(radius1=.022, radius2=.004, depth=.05, location=(0, .135, 0), rotation=(-math.pi / 2, 0, 0), vertices=28)
+    fin('warh')
+    cyl('carbon', (0, -.13, .075), .002, .08, (.5, 0, 0))
+    cyl('org', (0, -.15, .112), .012, .006, (.5, 0, 0))
+    o = join()
+    bpy.ops.object.shade_smooth_by_angle(angle=.6)
+    sc = bpy.context.scene
+    # иконка: дрон на закатном поле
+    for nm, alpha in (('icon_fg', True),):
+        sc.render.engine = 'CYCLES'
+        sc.cycles.samples = 160
+        sc.cycles.use_denoising = False
+        sc.render.film_transparent = True
+        sc.render.resolution_x = sc.render.resolution_y = 864
+        sc.view_settings.view_transform = 'Standard'
+        w = bpy.data.worlds.new('w')
+        sc.world = w
+        w.use_nodes = True
+        w.node_tree.nodes['Background'].inputs[0].default_value = (.35, .42, .55, 1)
+        for loc, e, col in (((.5, .6, .7), 14, (1, .55, .22)), ((-.6, .2, .5), 5, (.4, .6, 1)), ((0, .9, .15), 3, (1, .8, .6))):
+            l = bpy.data.lights.new('l', 'AREA')
+            l.energy, l.color, l.size = e, col, .5
+            lo = bpy.data.objects.new('l', l)
+            sc.collection.objects.link(lo)
+            lo.location = loc
+            lo.rotation_euler = (Vector((0, 0, .04)) - lo.location).to_track_quat('-Z', 'Y').to_euler()
+        cam = bpy.data.cameras.new('c')
+        co_ = bpy.data.objects.new('c', cam)
+        sc.collection.objects.link(co_)
+        sc.camera = co_
+        cam.lens = 60
+        co_.location = (.34, .72, .42)
+        co_.rotation_euler = (Vector((0, 0, .04)) - co_.location).to_track_quat('-Z', 'Y').to_euler()
+        sc.render.filepath = os.path.abspath('out/fpv_0.png')
+        bpy.ops.render.render(write_still=True)
+    export('fpv', o)
+
+
 # ---------- люди ----------
 MAP = {'Hips': 'pelvis', 'Spine': 'spine_01', 'Spine1': 'spine_02', 'Spine2': 'spine_03', 'Neck': 'neck_01', 'Head': 'Head'}
 for S, s in (('Left', 'l'), ('Right', 'r')):
@@ -617,7 +718,7 @@ def build_rig(o, H):
     return arm
 
 
-def person(n, src, H, rigged, flip=False, gun=False, n_tri=7000):
+def person(n, src, H, rigged, flip=False, gun=False, n_tri=7000, rider=False):
     load(src)
     if rigged:
         arm = [o for o in bpy.data.objects if o.type == 'ARMATURE'][0]
@@ -692,48 +793,121 @@ def person(n, src, H, rigged, flip=False, gun=False, n_tri=7000):
              ('Shoulder', 'Arm', 'ForeArm', 'Hand', 'UpLeg', 'Leg', 'Foot', 'ToeBase')]) if k in tb]
     for pb in arm.pose.bones:
         pb.rotation_mode = 'QUATERNION'
+    FW, RT, UP = Vector((0, -1, 0)), Vector((-1, 0, 0)), Vector((0, 0, 1))
+
+    def local(k, W):
+        bone = arm.data.bones[tb[k]]
+        p = bone.parent
+        pk = key(p.name) if p else None
+        pw = W[pk] if pk in W else (arm.matrix_world @ p.matrix_local).to_quaternion() if p else Quaternion()
+        rl = ((p.matrix_local.inverted() if p else Matrix()) @ bone.matrix_local).to_quaternion()
+        return rl.inverted() @ pw.inverted() @ W[k]
+
+    def apply(W, hip):
+        for k in order:
+            pb = arm.pose.bones[tb[k]]
+            pb.rotation_quaternion = local(k, W)
+            if k == 'Hips':
+                pb.location = rest[k].to_quaternion().inverted() @ (hip - rest[k].translation)
+        bpy.context.view_layer.update()
+
+    def at(k):
+        return (arm.matrix_world @ arm.pose.bones[tb[k]].matrix).translation
+
+    def ik(W, up, lo, end, T, pole):
+        s0, e0, h0 = at(up), at(lo), at(end)
+        l1, l2 = (e0 - s0).length, (h0 - e0).length
+        v = T - s0
+        d = min(max(v.length, abs(l1 - l2) + .01), (l1 + l2) * .995)
+        n = v.normalized()
+        c = (l1 * l1 + d * d - l2 * l2) / (2 * l1 * d)
+        q = (pole - n * pole.dot(n)).normalized()
+        E = s0 + n * (l1 * c) + q * (l1 * math.sqrt(max(0, 1 - c * c)))
+        W[up] = (e0 - s0).rotation_difference(E - s0) @ W[up]
+        W[lo] = (h0 - e0).rotation_difference(s0 + n * d - E) @ W[lo]
+
+    def retarget(f):
+        pose(f)
+        G = {x: wp(src_a, x) for x in sb}
+        W = {}
+        for k in order:
+            d = G[MAP[k]].to_quaternion() @ ref[MAP[k]].to_quaternion().inverted()
+            W[k] = d @ align[k] @ rest[k].to_quaternion()
+        return W, rest['Hips'].translation + (G['pelvis'].translation - ref['pelvis'].translation) * ratio
+
+    arm.animation_data_clear()
+    setact(src_a, bpy.data.actions['Pistol_Idle_Loop'])
+    H0 = retarget(1)[0]['RightHand']
+    LF = rest['LeftForeArm'].to_quaternion().inverted() @ rest['LeftHand'].to_quaternion()
+    RF = rest['RightForeArm'].to_quaternion().inverted() @ rest['RightHand'].to_quaternion()
+    clips = {'Ride': 'Driving_Loop'} if rider else {k: v for k, v in CLIPS.items() if k != 'Ride'}
     done = {}
-    for clip, sn in CLIPS.items():
+    for clip, sn in clips.items():
         a0 = bpy.data.actions[sn]
         setact(src_a, a0)
         f0, f1 = (int(round(x)) for x in a0.frame_range)
-        act = bpy.data.actions.new(clip)
-        arm.animation_data_create()
-        arm.animation_data.action = act
+        if rider:
+            f1 = f0
         step = 2 if f1 - f0 > 8 else 1
         fr = list(range(f0, f1 + 1, step))
         if fr[-1] != f1:
             fr.append(f1)
+        rec = []
         for f in fr:
-            pose(f)
-            G = {s: wp(src_a, s) for s in sb}
-            W = {}
-            for k in order:
-                d = G[MAP[k]].to_quaternion() @ ref[MAP[k]].to_quaternion().inverted()
-                W[k] = d @ align[k] @ rest[k].to_quaternion()
-            hip = rest['Hips'].translation + (G['pelvis'].translation - ref['pelvis'].translation) * ratio
-            for k in order:
+            W, hip = retarget(f)
+            if rider:
+                hip = Vector((0, 0, 0))
+                for k in order:
+                    if not any(x in k for x in ('Leg', 'Foot', 'Toe', 'Hips')):
+                        lean = {'Spine': 14, 'Spine1': 20, 'Spine2': 26, 'Neck': 12, 'Head': 2}.get(k, 26)
+                        W[k] = Quaternion((1, 0, 0), math.radians(lean)) @ (rest[k].to_quaternion() if k in ('Spine', 'Spine1', 'Spine2', 'Neck', 'Head') else W[k])
+                W['Hips'] = Quaternion((1, 0, 0), math.radians(8)) @ rest['Hips'].to_quaternion()
+                apply(W, hip)
+                for S, sg in (('Right', 1), ('Left', -1)):
+                    ik(W, f'{S}Arm', f'{S}ForeArm', f'{S}Hand', FW * .50 + UP * .30 + RT * sg * .34, RT * sg * .8 - UP * .5)
+                    W[f'{S}Hand'] = W[f'{S}ForeArm'] @ (RF if S == 'Right' else LF)
+                    ik(W, f'{S}UpLeg', f'{S}Leg', f'{S}Foot', FW * .10 - UP * .50 + RT * sg * .19, FW + RT * sg * .35 + UP * .3)
+                    W[f'{S}Foot'] = rest[f'{S}Foot'].to_quaternion()
+                    W[f'{S}ToeBase'] = rest[f'{S}ToeBase'].to_quaternion()
+            elif gun and clip != 'Death':
+                apply(W, hip)
+                C = at('Spine2')
+                if clip == 'Aim':
+                    rh, gd, lf = C + RT * .12 + FW * .22 + UP * .15, FW, .30
+                elif clip == 'Crouch':
+                    rh, gd, lf = C + RT * .12 + FW * .24 + UP * .06, (FW - UP * .25).normalized(), .28
+                else:
+                    rh, gd, lf = C + RT * .13 + FW * .21 - UP * .06, (FW * .62 - RT * .62 - UP * .42).normalized(), .26
+                ik(W, 'RightArm', 'RightForeArm', 'RightHand', rh, RT * .6 - UP)
+                W['RightHand'] = FW.rotation_difference(gd) @ H0
+                ik(W, 'LeftArm', 'LeftForeArm', 'LeftHand', rh + gd * lf - UP * .03, -RT * .7 - UP)
+                W['LeftHand'] = W['LeftForeArm'] @ LF
+            rec.append((f, {k: local(k, W) for k in order}, rest['Hips'].to_quaternion().inverted() @ (hip - rest['Hips'].translation)))
+        act = bpy.data.actions.new(clip)
+        arm.animation_data_create()
+        arm.animation_data.action = act
+        last = {}
+        for f, Q, loc in rec:
+            for k, q in Q.items():
+                if k in last and last[k].dot(q) < 0:
+                    q = -q
+                last[k] = q
                 pb = arm.pose.bones[tb[k]]
-                bone = pb.bone
-                p = bone.parent
-                pk = key(p.name) if p else None
-                # мировая ориентация родителя в позе
-                pw = W[pk] if pk in W else (arm.matrix_world @ p.matrix_local).to_quaternion() if p else Quaternion()
-                rl = ((p.matrix_local.inverted() if p else Matrix()) @ bone.matrix_local).to_quaternion()
-                pb.rotation_quaternion = rl.inverted() @ pw.inverted() @ W[k]
+                pb.rotation_quaternion = q
                 pb.keyframe_insert('rotation_quaternion', frame=f - f0 + 1)
-                if k == 'Hips':
-                    pb.location = rest[k].to_quaternion().inverted() @ (hip - rest[k].translation)
-                    pb.keyframe_insert('location', frame=f - f0 + 1)
+            pb = arm.pose.bones[tb['Hips']]
+            pb.location = loc
+            pb.keyframe_insert('location', frame=f - f0 + 1)
         done[clip] = act
+        arm.animation_data_clear()
+        for pb in arm.pose.bones:
+            pb.matrix_basis = Matrix()
     for x in list(bpy.data.actions):
         if x not in done.values():
             bpy.data.actions.remove(x)
     bpy.data.objects.remove(src_a)
     if gun:
         before = set(bpy.context.scene.objects)
-        setact(arm, done['Aim'])
-        pose(1)
         bpy.ops.import_scene.gltf(filepath=os.path.abspath('raw/ak.glb'))
         new = [x for x in bpy.context.scene.objects if x not in before and x.type == 'MESH' and not x.name.startswith(('Round', 'Shell'))]
         for x in [x for x in bpy.context.scene.objects if x not in before and x.type == 'MESH' and x not in new]:
@@ -746,20 +920,18 @@ def person(n, src, H, rigged, flip=False, gun=False, n_tri=7000):
         a[:, 1] *= -1
         put(g, a)
         hb = tb['RightHand']
-        mp = wp(arm, hb)
         mr = arm.matrix_world @ arm.data.bones[hb].matrix_local
-        hp = mp.translation + (mp.to_3x3() @ Vector((0, .07, 0)))
-        g.data.transform(mr @ mp.inverted() @ Matrix.Translation(hp))
+        g.data.transform(mr @ H0.to_matrix().to_4x4().inverted() @ Matrix.Translation(H0 @ Vector((0, .07, 0))))
         g.vertex_groups.new(name=hb).add(list(range(len(g.data.vertices))), 1, 'REPLACE')
-        setact(arm, None)
         pick(g, o)
         bpy.context.view_layer.objects.active = o
         bpy.ops.object.join()
-    for clip in ('Sprint', 'Aim'):
+    for clip in (('Ride',) if rider else ('Idle', 'Walk', 'Jog', 'Sprint', 'Aim', 'Crouch')):
         setact(arm, done[clip])
-        pose(6)
-        render(f'{n}_{clip}', [o], eye=Vector((.9, -1, .25)), w=220, h=220)
-    setact(arm, done['Idle'])
+        for i, fr in enumerate((1, 9)):
+            pose(fr)
+            render(f'{n}_{clip}', [o], eye=Vector((-.9, -1, .25)), w=300, h=300, path=f'out/{n}_{clip}_{i}.png')
+    setact(arm, done['Ride' if rider else 'Idle'])
     pose(1)
     for x in list(bpy.context.scene.objects):
         if x not in (o, arm):
@@ -812,6 +984,9 @@ JOBS = [
     ('shrub_b', lambda: shrub('shrub_b', 'shrub_03', 1.0, 900)),
     ('sol_ua', lambda: person('sol_ua', 'sol_ua', 1.82, True, gun=True)),
     ('sol_ru', lambda: person('sol_ru', 'sol_ru', 1.82, True, gun=True)),
+    ('rider_ua', lambda: person('rider_ua', 'sol_ua', 1.82, True, rider=True, n_tri=6000)),
+    ('rider_ru', lambda: person('rider_ru', 'sol_ru', 1.82, True, rider=True, n_tri=6000)),
+    ('fpv', fpv),
     ('civ_f', lambda: person('civ_f', 'civ_f', 1.70, False)),
     ('civ_w', lambda: person('civ_w', 'civ_w', 1.78, False)),
     ('civ_m', lambda: person('civ_m', 'civ_m', 1.78, False, flip=True)),
