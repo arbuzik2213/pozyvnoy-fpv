@@ -61,7 +61,7 @@ func _ready() -> void:
 	add_to_group("vehicle")
 	collision_layer = 4
 	collision_mask = 0
-	var mn := "kamaz" if kind == "rab" else kind.trim_suffix("_civ")
+	var mn := "kamaz" if kind == "rab" else "pickup_red" if kind == "pickup_civ" else kind.trim_suffix("_civ")
 	_model = Mats.scene(mn)
 	add_child(_model)
 	var a := AABB()
@@ -71,7 +71,7 @@ func _ready() -> void:
 		a = b if first else a.merge(b)
 		first = false
 		mi.visibility_range_end = 900.0
-		if kind.ends_with("_civ"):
+		if kind.ends_with("_civ") and kind != "pickup_civ":
 			_tint(mi, Color(0.75, 0.8, 0.9))
 	if not first:
 		_size = a.size

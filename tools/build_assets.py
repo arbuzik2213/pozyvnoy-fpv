@@ -192,8 +192,38 @@ def paint(o, base, blot, mud=(.23, .19, .13), k=.55):
     bpy.ops.object.shade_smooth_by_angle(angle=.6)
 
 
-def simple(n, src, yaw=0, size=None, axis=1, scale=None, n_tri=9000, px=512, drop=(), sink=0.0, camo=None):
+def olive():
+    """Яркую краску в хаки: насыщенные цвета текстур и материалов."""
+    T = np.array([.36, .37, .22])
+    done = set()
+    for m in bpy.data.materials:
+        for nd in (m.node_tree.nodes if m.use_nodes else []):
+            if nd.type == 'BSDF_PRINCIPLED':
+                c = nd.inputs['Base Color'].default_value
+                if max(c[:3]) - min(c[:3]) > .15:
+                    l = .25 + .5 * max(c[:3])
+                    nd.inputs['Base Color'].default_value = (.13 * l, .14 * l, .07 * l, 1)
+                nd.inputs['Roughness'].default_value = max(.6, nd.inputs['Roughness'].default_value)
+                for lk in nd.inputs['Base Color'].links:
+                    n = lk.from_node
+                    while n and n.type != 'TEX_IMAGE':
+                        q = [i.links[0].from_node for i in n.inputs if i.links]
+                        n = q[0] if q else None
+                    if n and n.image and n.image.name not in done:
+                        done.add(n.image.name)
+                        im = n.image
+                        a = np.array(im.pixels[:]).reshape(-1, 4)
+                        mx, mn = a[:, :3].max(1), a[:, :3].min(1)
+                        k = np.clip(((mx - mn) / (mx + .02) - .25) * 4, 0, 1)[:, None]
+                        a[:, :3] = a[:, :3] * (1 - k) + (T * (mx * .9 + .1)[:, None]) * k
+                        im.pixels[:] = a.reshape(-1).astype(np.float32)
+                        im.pack()
+
+
+def simple(n, src, yaw=0, size=None, axis=1, scale=None, n_tri=9000, px=512, drop=(), sink=0.0, camo=None, army=False):
     load(src)
+    if army:
+        olive()
     for o in meshes():
         if any(m and m.name.split('.')[0] in drop for m in o.data.materials):
             bpy.data.objects.remove(o)
@@ -750,10 +780,11 @@ JOBS = [
     ('lamp', lambda: simple('lamp', 'caged_hanging_light', 0, 1.1, axis=0, n_tri=3000, px=256)),
     ('thermos', lambda: simple('thermos', 'plastic_thermos', 0, .3, axis=2, n_tri=1500, px=256)),
     ('quad', lambda: simple('quad', 'drone', 0, .5, axis=0, n_tri=12000, px=1024)),
-    ('pitbike', lambda: simple('pitbike', 'pitbike', 0, 1.75, n_tri=6000, px=512)),
-    ('moto', lambda: simple('moto', 'moto', 0, 2.0, n_tri=7000)),
-    ('atv', lambda: simple('atv', 'atv', 0, 2.1, n_tri=6000)),
-    ('pickup', lambda: simple('pickup', 'pickup', 0, 4.8, n_tri=9000, px=1024)),
+    ('pitbike', lambda: simple('pitbike', 'pitbike', 90, 1.75, n_tri=6000, px=512, army=True)),
+    ('moto', lambda: simple('moto', 'moto', -90, 2.05, n_tri=7000, army=True)),
+    ('atv', lambda: simple('atv', 'atv', 180, 2.1, n_tri=6000, army=True)),
+    ('pickup', lambda: simple('pickup', 'pickup', 180, 4.8, n_tri=9000, px=1024, army=True)),
+    ('pickup_red', lambda: simple('pickup_red', 'pickup', 180, 4.8, n_tri=9000, px=1024)),
     ('bus', lambda: simple('bus', 'bus', 0, 9.5, n_tri=9000)),
     ('headset', lambda: simple('headset', 'headset', 0, .2, axis=0, n_tri=4000)),
     ('ak', lambda: simple('ak', 'ak', 0, .94, n_tri=4000)),
