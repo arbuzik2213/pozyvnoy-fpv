@@ -845,8 +845,8 @@ func _fence(a: Vector2, b: Vector2) -> void:
 
 func _block_ok(p: Vector2, d: Vector2, half: float, w: float) -> bool:
 	var s := d.orthogonal()
-	for q in [-1.0, -0.5, 0.0, 0.5, 1.0]:
-		for e in [-1.0, 0.0, 1.0]:
+	for q: float in [-1.0, -0.5, 0.0, 0.5, 1.0]:
+		for e: float in [-1.0, 0.0, 1.0]:
 			if on_road(p + d * half * q + s * w * e):
 				return false
 	return true
@@ -861,7 +861,7 @@ func _panel(p: Vector2, d: Vector2, floors: int, bays: int, dmg: float) -> bool:
 	b.position = Vector3(p.x, low(p.x, p.y, half, 6.5, yaw) - 0.1, p.y)
 	b.rotation.y = yaw
 	add_child(b)
-	for q in [-0.6, 0.0, 0.6]:
+	for q: float in [-0.6, 0.0, 0.6]:
 		var c := p + d * half * q
 		block(c.x, c.y, 13)
 	return true
