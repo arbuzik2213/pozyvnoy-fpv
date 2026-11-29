@@ -766,7 +766,7 @@ func _physics_process(dt: float) -> void:
 	wind.t += dt
 	if drone._auto > 0.0 and not sticks.spring_throttle:
 		sticks._thr = 1.0 / float(_spec["twr"])
-	drone.stick = sticks.out
+	drone.stick = Vector4(0, 0, 0, 0.5) if off else sticks.out
 	if drone.alive and drone.armed and drone._auto <= 0.0 and drone.linear_velocity.length() < 0.4 and drone._ground() < 0.35:
 		_landed += dt
 		if _landed > 1.0:
