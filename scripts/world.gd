@@ -250,7 +250,7 @@ func _paint_line(line: PackedVector2Array, r: float, ch: int) -> void:
 			if ch == 0:
 				_dab(p, r + 2.0, 1, 0.6)
 				var mp := (p + Vector2.ONE * SIZE * 0.5) / SIZE * 512.0
-				_mask.fill_rect(Rect2i(int(mp.x) - 2, int(mp.y) - 2, 5, 5).intersection(Rect2i(0, 0, 512, 512)), Color.WHITE)
+				_mask.fill_rect(Rect2i(int(mp.x) - 1, int(mp.y) - 1, 3, 3).intersection(Rect2i(0, 0, 512, 512)), Color.WHITE)
 
 func _make_terrain(rain: float) -> void:
 	var m := ShaderMaterial.new()
@@ -873,7 +873,7 @@ func _make_city() -> void:
 	var us := [-248.0, -184.0, -104.0, -40.0, 40.0, 104.0, 184.0, 248.0]
 	for u: float in us:
 		for v: float in [-143.0, -84.0, -31.0, 31.0, 84.0, 143.0]:
-			_panel(city + d * u + s * v, d, rng.randi_range(4, 6), 11, rng.randf_range(0.0, 0.9) if rng.randf() < 0.6 else 0.12)
+			_panel(city + d * u + s * v, d, 9 if absf(v) > 140.0 and int(u) % 3 == 0 else rng.randi_range(4, 6), 11, rng.randf_range(0.0, 0.9) if rng.randf() < 0.6 else 0.12)
 	for u: float in [-216.0, -72.0, 72.0, 216.0]:
 		for v: float in [-57.0, 57.0]:
 			_yard(city + d * u + s * v, d)
@@ -973,18 +973,37 @@ func _street_stuff(_d: Vector2) -> void:
 		var dir := (st[2] - st[0]).normalized()
 		var n := dir.orthogonal()
 		var l := st[0].distance_to(st[2])
+		# тротуары с бордюром, разорваны на перекрёстках
+		var slab := Mats.world("concrete_wall_006", 1.6, Color(0.62, 0.60, 0.56))
+		var curb := Mats.flat(Color(0.48, 0.47, 0.44))
+		var tt := 4.0
+		while tt < l - 4.0:
+			for e: float in [-1.0, 1.0]:
+				var q := st[0] + dir * tt + n * e * 5.6
+				var cross := false
+				for o in streets:
+					if o != st and dist_line(q, o) < 6.5:
+						cross = true
+				for o in roads:
+					if absf((o[1] - o[0]).normalized().dot(dir)) < 2.0 and dist_line(q, o) < 4.6:
+						cross = true
+				if not cross:
+					_part(on(q.x, q.y, 0.02), Vector3(8.2, 0.16, 2.2), slab, -dir.angle())
+					var c := q - n * e * 1.2
+					_part(on(c.x, c.y, 0.05), Vector3(8.2, 0.22, 0.2), curb, -dir.angle())
+			tt += 8.0
 		var k := 0
 		var t := 14.0
 		while t < l - 8.0:
 			var e := 1.0 if k % 2 == 0 else -1.0
-			var p := st[0] + dir * t + n * e * 6.8
+			var p := st[0] + dir * t + n * e * 8.4
 			if not on_road(p) and is_free(p):
 				if k % 3 == 2:
 					_tree(["birch_a", "birch_c"][k % 2], p)
 				else:
 					_part(on(p.x, p.y, 3.6), Vector3(0.16, 7.2, 0.16), post)
-					_part(on(p.x - n.x * e * 0.8, p.y - n.y * e * 0.8, 7.2), Vector3(1.9, 0.1, 0.1), post, -n.angle())
-					_part(on(p.x - n.x * e * 1.6, p.y - n.y * e * 1.6, 7.12), Vector3(0.6, 0.12, 0.26), head, -n.angle())
+					_part(on(p.x - n.x * e * 1.0, p.y - n.y * e * 1.0, 7.2), Vector3(2.4, 0.1, 0.1), post, -n.angle())
+					_part(on(p.x - n.x * e * 2.1, p.y - n.y * e * 2.1, 7.12), Vector3(0.6, 0.12, 0.26), head, -n.angle())
 					solid(on(p.x, p.y, 3.6), Vector3(0.25, 7.2, 0.25))
 			k += 1
 			t += 17.0

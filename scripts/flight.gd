@@ -289,7 +289,7 @@ func _spawn_units() -> void:
 		foes.append(fd)
 	# прохожие и патрули на улицах
 	var q := clampi(Game.quality, 0, 2)
-	for i in [26, 44, 64][q]:
+	for i in [36, 66, 96][q]:
 		_walker("civil", ["civ_f", "civ_w", "civ_m"][i % 3], r.randi() % world.nodes.size(), 5.2 if i % 2 == 0 else -5.2)
 	for i in 6:
 		var n := r.randi() % 15
@@ -980,8 +980,8 @@ func _convoys(dt: float) -> void:
 		_road_t = 30.0
 		var live := 0
 		for v in vehicles:
-			live += int(not v.dead and v.path.size() > 1)
-		if live < 42:
+			live += int(not v.dead and v.once)
+		if live < 24:
 			var rd: PackedVector2Array = world.roads[randi() % world.roads.size()]
 			var civ := randf() < 0.45
 			var end := randf() < 0.5
@@ -1341,7 +1341,7 @@ func _autotest() -> void:
 			w0.tick(0.1, 20.0)
 		printerr("PHYS walker moved ", snappedf(w0.global_position.distance_to(wp0), 0.1), " state ", w0.state)
 		_hud.visible = false
-		_look(world.on(world.city.x, world.city.y, 22.0) + Vector3(30, 0, 8), world.on(world.city.x - 60.0, world.city.y - 60.0, 3.0))
+		_look(world.on(world.city.x, world.city.y, 7.0) + Vector3(world.m2(0.7071, 0.7071).x, 0, world.m2(0.7071, 0.7071).y) * 8.0, world.on(world.city.x, world.city.y, 1.0) - Vector3(world.m2(0.7071, 0.7071).x, 0, world.m2(0.7071, 0.7071).y) * 40.0)
 		await _snap(id + "_citystreet")
 		var yd := world.city + world.m2(0.7071, 0.7071) * 72.0 + world.m2(0.7071, 0.7071).orthogonal() * 57.0
 		_look(world.on(yd.x + 16.0, yd.y + 14.0, 8.0), world.on(yd.x, yd.y, 1.0))

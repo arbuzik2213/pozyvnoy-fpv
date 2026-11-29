@@ -194,10 +194,11 @@ func _commit() -> void:
 	var mesh := ArrayMesh.new()
 	for k in _v:
 		var st: SurfaceTool = _v[k]
-		st.generate_tangents()
 		var arr := st.commit_to_arrays()
 		if arr[Mesh.ARRAY_VERTEX] == null or (arr[Mesh.ARRAY_VERTEX] as PackedVector3Array).is_empty():
 			continue
+		st.generate_tangents()
+		arr = st.commit_to_arrays()
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 		mesh.surface_set_material(mesh.get_surface_count() - 1, mats[k])
 	var mi := MeshInstance3D.new()
