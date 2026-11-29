@@ -778,7 +778,7 @@ func _autotest() -> void:
 		_spawn_drone()
 		sticks.set_process(true)
 		_hud.visible = true
-		var vs := get_viewport_rect().size
+		var vs: Vector2 = get_viewport().get_visible_rect().size
 		printerr("PHYS sticks size ", sticks.size, " view ", vs)
 		var tap := func(id_: int, p: Vector2, down: bool) -> void:
 			var e := InputEventScreenTouch.new()
