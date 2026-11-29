@@ -167,14 +167,14 @@ func _build(seed_: int) -> ArrayMesh:
 func _commit(k: int) -> ArrayMesh:
 	var glass := Mats.flat(Color(0.055, 0.07, 0.085), 0.08)
 	glass.metallic_specular = 0.8
-	var walls := [Mats.world("brick_wall_006", 1.7, Color(0.95, 0.86, 0.78)), Mats.world("grey_plaster_02", 2.4, Color(0.96, 0.94, 0.86)), Mats.world("damaged_plaster", 2.2, Color(0.95, 0.90, 0.78)),
-		Mats.world("brick_wall_006", 1.7, Color(0.80, 0.80, 0.78)), Mats.world("grey_plaster_02", 2.4, Color(0.72, 0.84, 0.86)), Mats.world("brown_planks_03", 1.5, Color(0.72, 0.62, 0.50))]
+	var walls := [Mats.world("brick_wall_006", 1.7, Color(0.66, 0.55, 0.48)), Mats.world("grey_plaster_02", 2.4, Color(0.96, 0.94, 0.86)), Mats.world("damaged_plaster", 2.2, Color(0.95, 0.90, 0.78)),
+		Mats.world("brick_wall_006", 1.7, Color(0.62, 0.62, 0.60)), Mats.world("grey_plaster_02", 2.4, Color(0.72, 0.84, 0.86)), Mats.world("brown_planks_03", 1.5, Color(0.72, 0.62, 0.50))]
 	var roofs := [Mats.world("clay_roof_tiles_02", 2.0), Mats.world("corrugated_iron", 2.2, Color(0.62, 0.64, 0.64)), Mats.world("clay_roof_tiles_02", 2.0, Color(0.70, 0.62, 0.58)), Mats.world("corrugated_iron", 2.2, Color(0.62, 0.38, 0.30))]
 	var trims := [Color(0.86, 0.85, 0.80), Color(0.30, 0.45, 0.55), Color(0.42, 0.52, 0.36), Color(0.80, 0.76, 0.66)]
 	var wall: Material = walls[k % walls.size()]
 	var mats := {"wall": wall, "gable": Mats.world("brown_planks_03", 1.3, Color(0.78, 0.70, 0.60)) if k % 2 == 0 else wall, "roof": roofs[(k / 2) % roofs.size()], "ridge": Mats.flat(Color(0.30, 0.22, 0.18)),
 		"stone": Mats.world("concrete_wall_006", 2.0, Color(0.70, 0.67, 0.62)), "wood": Mats.world("brown_planks_03", 1.1, Color(0.62, 0.52, 0.42)), "frame": Mats.flat(Color(0.82, 0.81, 0.77), 0.7), "trim": Mats.flat(trims[k % trims.size()], 0.8),
-		"shut": Mats.flat(trims[(k + 1) % trims.size()] * 0.8, 0.85), "glass": glass, "dark": Mats.flat(Color(0.012, 0.012, 0.012)), "floor": Mats.world("brown_planks_03", 1.4), "brick": Mats.world("brick_wall_006", 1.4, Color(0.9, 0.6, 0.5)), "metal": Mats.flat(Color(0.35, 0.36, 0.36), 0.5)}
+		"shut": Mats.flat(trims[(k + 1) % trims.size()] * 0.8, 0.85), "glass": glass, "dark": Mats.flat(Color(0.012, 0.012, 0.012)), "floor": Mats.world("brown_planks_03", 1.4), "brick": Mats.world("brick_wall_006", 1.4, Color(0.62, 0.42, 0.36)), "metal": Mats.flat(Color(0.35, 0.36, 0.36), 0.5)}
 	var m := ArrayMesh.new()
 	for key in _st:
 		(_st[key] as SurfaceTool).commit(m)

@@ -48,7 +48,7 @@ void fragment() {
 	col *= mix(1.0, 0.28, burn);
 	col = mix(col, dot(col, vec3(0.3, 0.55, 0.15)) * vec3(1.25, 1.05, 0.68), dry * (1.0 - rm) * 0.75);
 	float sn = snow * clamp(1.0 - rm * (0.55 + 0.45 * n2) - gm * 0.45 - burn * 0.8, 0.0, 1.0) * (0.82 + 0.18 * n1);
-	col = mix(col, vec3(0.80, 0.83, 0.88) * (0.90 + 0.12 * n2), sn);
+	col = mix(col, vec3(0.60, 0.63, 0.68) * (0.90 + 0.12 * n2), sn);
 	float puddle = wet * smoothstep(0.62, 0.75, n2 * 0.6 + n1 * 0.4) * clamp(gm + rm, 0.0, 1.0);
 	col *= mix(1.0, 0.72, wet);
 	ALBEDO = mix(col, col * 0.5, puddle);
