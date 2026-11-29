@@ -93,7 +93,7 @@ func _try(x: String) -> bool:
 
 func _step(dt: float) -> void:
 	_t += dt
-	if node != null and not is_instance_valid(node):
+	if kind in ["jam", "air", "column", "patrol"] and not is_instance_valid(node):
 		_end(false)
 		return
 	match kind:
