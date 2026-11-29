@@ -809,6 +809,111 @@ def fpv():
     export('fpv', o)
 
 
+def goggles():
+    """FPV-очки: закрытый корпус, наличник, линзы, антенны, ремень с толщиной. Линзы смотрят в +Y."""
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    M = {}
+    for n, c, r, me in (('shell', (.022, .024, .024), .42, 0), ('panel', (.05, .053, .05), .6, 0), ('foam', (.010, .010, .010), 1, 0), ('lens', (.02, .03, .05), .04, .2),
+                        ('strap', (.030, .033, .026), .95, 0), ('org', (.80, .28, .03), .45, 0), ('metal', (.4, .4, .4), .3, .9), ('led', (.1, .8, .25), .3, 0), ('white', (.6, .6, .56), .6, 0)):
+        m = bpy.data.materials.new(n)
+        m.use_nodes = True
+        b = m.node_tree.nodes['Principled BSDF']
+        b.inputs['Base Color'].default_value = (*c, 1)
+        b.inputs['Roughness'].default_value = r
+        b.inputs['Metallic'].default_value = me
+        M[n] = m
+
+    def fin(m, bev=.0, seg=3):
+        o = bpy.context.object
+        bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+        if bev:
+            x = o.modifiers.new('b', 'BEVEL')
+            x.width, x.segments = bev, seg
+            bpy.ops.object.modifier_apply(modifier='b')
+        o.data.materials.append(M[m])
+        return o
+
+    def box(m, p, d, rot=(0, 0, 0), bev=.002, seg=3):
+        bpy.ops.mesh.primitive_cube_add(size=1, location=p, rotation=rot, scale=d)
+        return fin(m, bev, seg)
+
+    def cyl(m, p, r, h, rot=(0, 0, 0), bev=.0008, seg=32):
+        bpy.ops.mesh.primitive_cylinder_add(radius=r, depth=h, vertices=seg, location=p, rotation=rot)
+        return fin(m, bev, 2)
+    X, Y = (0, math.pi / 2, 0), (math.pi / 2, 0, 0)
+    box('shell', (0, 0, .05), (.168, .070, .092), bev=.015, seg=5)
+    box('panel', (0, -.036, .05), (.128, .010, .066), bev=.004)
+    box('shell', (0, -.0405, .05), (.094, .004, .044), bev=.0015)
+    box('org', (-.030, -.0428, .035), (.020, .001, .005), bev=0)
+    for i in range(5):
+        box('foam', (.040, -.0425, .040 + i * .006), (.018, .0012, .0022), bev=0)
+    cyl('led', (-.052, -.0405, .076), .0022, .004, Y)
+    for x in (-.034, .0, .034):
+        cyl('panel', (x, 0, .0965), .0055, .006)
+    cyl('metal', (.058, 0, .0975), .0075, .007)
+    # наличник: рамка с вырезом под нос и стенки к лицу
+    for x in (-1, 1):
+        box('foam', (x * .076, .050, .05), (.017, .042, .090), (0, 0, x * -.16), bev=.006)
+    box('foam', (0, .050, .0905), (.152, .040, .016), (.10, 0, 0), bev=.006)
+    for x in (-1, 1):
+        box('foam', (x * .046, .050, .0105), (.062, .038, .016), (0, x * -.18, 0), bev=.006)
+        box('foam', (x * .0115, .049, .025), (.012, .032, .032), (0, x * .34, 0), bev=.004)
+    box('shell', (0, .0345, .05), (.146, .004, .082), bev=.001)
+    for x in (-.033, .033):
+        cyl('panel', (x, .040, .053), .0265, .012, Y)
+        cyl('foam', (x, .0435, .053), .0245, .010, Y)
+        bpy.ops.mesh.primitive_uv_sphere_add(radius=.0228, segments=32, ring_count=16, location=(x, .044, .053), scale=(1, .28, 1))
+        fin('lens')
+    # антенны: «грибки»
+    for x, t in ((-.066, -.30), (.066, .30)):
+        cyl('metal', (x, -.022, .100), .0048, .012)
+        cyl('foam', (x + math.sin(t) * .022, -.022, .122), .0018, .046, (0, t, 0))
+        cyl('org' if x < 0 else 'white', (x + math.sin(t) * .050, -.022, .150), .015, .013, (0, t, 0), .004)
+    cyl('foam', (.060, -.030, .016), .003, .02, Y)
+    # ремень: лента по эллипсу вокруг головы и лента через макушку, с толщиной
+    def band(pts, w, th, up):
+        V, F = [], []
+        n = len(pts)
+        for i, p in enumerate(pts):
+            a, b = Vector(pts[max(i - 1, 0)]), Vector(pts[min(i + 1, n - 1)])
+            t = (b - a).normalized()
+            u = up(Vector(p), t).normalized()
+            o = t.cross(u).normalized()
+            c = Vector(p)
+            V += [c + u * w / 2 + o * th / 2, c - u * w / 2 + o * th / 2, c - u * w / 2 - o * th / 2, c + u * w / 2 - o * th / 2]
+            if i:
+                k = i * 4
+                for j in range(4):
+                    F.append((k - 4 + j, k - 4 + (j + 1) % 4, k + (j + 1) % 4, k + j))
+        F += [(3, 2, 1, 0), (n * 4 - 4, n * 4 - 3, n * 4 - 2, n * 4 - 1)]
+        me = bpy.data.meshes.new('band')
+        me.from_pydata(V, [], F)
+        ob = bpy.data.objects.new('band', me)
+        bpy.context.scene.collection.objects.link(ob)
+        pick(ob)
+        bpy.ops.object.mode_set(mode='EDIT')
+        bpy.ops.mesh.select_all(action='SELECT')
+        bpy.ops.mesh.normals_make_consistent(inside=False)
+        bpy.ops.object.mode_set(mode='OBJECT')
+        me.materials.append(M['strap'])
+    side = [(.084 * math.cos(a), .020 + .165 * math.sin(a), .05 + .012 * math.sin(a)) for a in np.linspace(0, math.pi, 41)]
+    band(side, .030, .0032, lambda p, t: Vector((0, 0, 1)))
+    top = [(0, .092 - .093 * math.cos(a), .088 + .072 * math.sin(a) - .022 * (a / math.pi)) for a in np.linspace(.08, math.pi, 31)]
+    band(top, .026, .0032, lambda p, t: Vector((1, 0, 0)))
+    for x in (-1, 1):
+        box('panel', (x * .0845, .018, .05), (.007, .030, .038), bev=.002)
+        cyl('metal', (x * .0885, .018, .05), .006, .003, X)
+    box('shell', (0, .186, .062), (.050, .007, .034), bev=.0025)
+    box('org', (0, .1905, .062), (.020, .001, .008), bev=0)
+    o = join()
+    bpy.ops.object.shade_smooth_by_angle(angle=.7)
+    place(o, 0, scale=1.15)
+    atlas(o, 256)
+    render('headset', [o], eye=Vector((.8, 1, .5)), path='out/headset_0.png')
+    render('headset', [o], eye=Vector((-.9, -1, .5)), path='out/headset_1.png')
+    export('headset', o)
+
+
 # ---------- люди ----------
 MAP = {'Hips': 'pelvis', 'Spine': 'spine_01', 'Spine1': 'spine_02', 'Spine2': 'spine_03', 'Neck': 'neck_01', 'Head': 'Head'}
 for S, s in (('Left', 'l'), ('Right', 'r')):
@@ -1159,7 +1264,7 @@ JOBS = [
     ('pickup', lambda: simple('pickup', 'pickup', 180, 4.8, n_tri=9000, px=1024, army=True)),
     ('pickup_red', lambda: simple('pickup_red', 'pickup', 180, 4.8, n_tri=9000, px=1024)),
     ('bus', lambda: simple('bus', 'bus', 0, 9.5, n_tri=5000, px=1024)),
-    ('headset', lambda: simple('headset', 'headset', 0, .2, axis=0, n_tri=4000)),
+    ('headset', goggles),
     ('ak', lambda: simple('ak', 'ak', 0, .94, n_tri=4000)),
     ('birch_a', lambda: tree('birch_a', 'birch', ('birch-1',), 13)),
     ('birch_b', lambda: tree('birch_b', 'birch', ('birch-4',), 11)),
