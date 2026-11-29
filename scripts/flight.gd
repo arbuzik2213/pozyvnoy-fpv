@@ -736,9 +736,9 @@ func _explode(pos: Vector3, power: float, direct: Object, dir: Vector3) -> void:
 			v.hurt(power * 1.35 * k)
 		elif r < 7.0 * power:
 			v.hurt(power * 0.9 * pow(1.0 - r / (7.0 * power), 1.5))
-	for d in foes:
-		if is_instance_valid(d) and not d.dead and (d == direct or d.global_position.distance_to(pos) < 4.5 * power):
-			d.hurt(power)
+	for fd in foes:
+		if is_instance_valid(fd) and not fd.dead and (fd == direct or fd.global_position.distance_to(pos) < 4.5 * power):
+			fd.hurt(power)
 	for p in get_tree().get_nodes_in_group("person"):
 		var r: float = p.global_position.distance_to(pos)
 		if p.state == Person.DEAD:
