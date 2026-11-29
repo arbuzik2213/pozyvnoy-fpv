@@ -69,8 +69,31 @@ static func mesh(n: String) -> Mesh:
 		var a := s.find_children("*", "MeshInstance3D", true, false)
 		_mesh[n] = (a[0] as MeshInstance3D).mesh if a.size() > 0 else null
 		s.free()
+		if n.ends_with("_far") and _mesh[n] != null:
+			_mesh[n] = _lit(_mesh[n])
 	return _mesh[n]
 
 static func aabb(n: String) -> AABB:
 	var m := mesh(n)
 	return m.get_aabb() if m else AABB(Vector3(-1, 0, -1), Vector3(2, 2, 2))
+
+## Дальний силуэт: нормали вверх, чтобы свет неба ложился ровно.
+static func _lit(src: Mesh) -> Mesh:
+	var a := src.surface_get_arrays(0)
+	var nr := PackedVector3Array()
+	nr.resize((a[Mesh.ARRAY_VERTEX] as PackedVector3Array).size())
+	nr.fill(Vector3.UP)
+	a[Mesh.ARRAY_NORMAL] = nr
+	a[Mesh.ARRAY_TANGENT] = null
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = (src.surface_get_material(0) as StandardMaterial3D).albedo_texture
+	m.albedo_color = Color(0.82, 0.84, 0.74)
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	m.alpha_scissor_threshold = 0.35
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.roughness = 1.0
+	m.metallic_specular = 0.0
+	var o := ArrayMesh.new()
+	o.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+	o.surface_set_material(0, m)
+	return o

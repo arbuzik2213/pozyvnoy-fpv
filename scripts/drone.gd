@@ -17,6 +17,8 @@ var stick := Vector4.ZERO   # x крен, y тангаж, z рыскание (-1
 var armed := false
 var alive := true
 var acro := false
+var assist := true
+var _flip := 0.0
 var link_ok := true
 var motor: Array[float] = [0.0, 0.0, 0.0, 0.0]
 var health: Array[float] = [1.0, 1.0, 1.0, 1.0]
@@ -88,30 +90,32 @@ func _physics_process(dt: float) -> void:
 	var cmd := stick if (link_ok and on) else Vector4.ZERO
 	var thr := cmd.w
 	var strike: bool = spec["kind"] == "strike"
+	var easy: bool = not strike or assist
 	var want := Vector3.ZERO
-	if acro and strike:
+	if acro and not easy:
 		var r := deg_to_rad(float(spec["rate"]))
 		want = Vector3(-_expo(cmd.y, 0.45) * r, -_expo(cmd.z, 0.4) * r * 0.7, -_expo(cmd.x, 0.45) * r)
 	else:
-		var mt := deg_to_rad(52.0 if strike else 30.0)
+		var mt := deg_to_rad(30.0 if not strike else 42.0 if assist else 52.0)
 		var t := (Vector2(_expo(cmd.x, 0.3), _expo(cmd.y, 0.3)) * mt).limit_length(mt)
 		var flat := Vector3(b.z.x, 0, b.z.z)
 		if flat.length() < 0.05:
 			flat = Vector3(b.y.x, 0, b.y.z) * signf(-b.z.y)
 		flat = flat.normalized() if flat.length() > 0.01 else Vector3.BACK
 		var yb := Basis(Vector3.UP.cross(flat), Vector3.UP, flat)
-		if not strike and link_ok:
+		if easy and link_ok:
 			# удержание места: наклон против сноса
+			var vm := 26.0 if strike else 15.0
 			var v := yb.inverse() * linear_velocity
-			t.x = clampf((cmd.x * 15.0 - v.x) * 0.09, -mt, mt)
-			t.y = clampf((cmd.y * 15.0 + v.z) * 0.09, -mt, mt)
+			t.x = clampf((cmd.x * vm - v.x) * 0.09, -mt, mt)
+			t.y = clampf((cmd.y * vm + v.z) * 0.09, -mt, mt)
 		var up := (yb * Vector3(sin(t.x), cos(t.x) * cos(t.y), -sin(t.y))).normalized()
 		var err := b.inverse() * b.y.cross(up)
 		if b.y.dot(up) < 0.0:
 			err = err.normalized() if err.length() > 0.02 else Vector3(0, 0, 1)
 		want = err * (0.28 / tau)
 		want.y = -_expo(cmd.z, 0.4) * deg_to_rad(200.0)
-	if not strike and on:
+	if easy and on:
 		# стик газа = скорость подъёма, середина держит высоту
 		var climb := (cmd.w - 0.5) * 2.0 if link_ok else -0.4
 		if absf(climb) < 0.12:
@@ -120,7 +124,7 @@ func _physics_process(dt: float) -> void:
 			climb = clampf((_hold_alt - global_position.y) * 0.25, -1.0, 1.0)
 		else:
 			_hold_alt = NAN
-		var a := clampf((climb * 7.0 - linear_velocity.y) * 2.5, -6.0, 9.0)
+		var a := clampf((climb * (11.0 if strike else 7.0) - linear_velocity.y) * 2.5, -6.0, 9.0)
 		thr = (G + a) / (G * twr) / maxf(0.35, b.y.y)
 	# ПИД по угловой скорости
 	var e := want - rate
@@ -177,6 +181,23 @@ func _ground() -> float:
 	var q := PhysicsRayQueryParameters3D.create(global_position, global_position + Vector3.DOWN * 2.0, 1, [get_rid()])
 	var r := get_world_3d().direct_space_state.intersect_ray(q)
 	return 9.0 if r.is_empty() else global_position.distance_to(r["position"])
+
+## Взлёт одной кнопкой: моторы и высота четыре метра.
+func takeoff() -> void:
+	armed = true
+	if assist or spec["kind"] != "strike":
+		_hold_alt = global_position.y + 4.0
+
+## Перевернулся на земле: поставить на лапы.
+func unflip(dt: float) -> void:
+	_flip = _flip + dt if global_transform.basis.y.y < 0.4 and linear_velocity.length() < 1.5 and alive else 0.0
+	if _flip > 1.0:
+		_flip = 0.0
+		var y := global_transform.basis.get_euler().y
+		global_transform = Transform3D(Basis(Vector3.UP, y), global_position + Vector3(0, 0.4, 0))
+		linear_velocity = Vector3.ZERO
+		angular_velocity = Vector3.ZERO
+		_int = Vector3.ZERO
 
 ## Попадание пули или осколка.
 func damage(amount: float) -> void:

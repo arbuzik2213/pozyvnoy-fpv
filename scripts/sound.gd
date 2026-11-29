@@ -69,6 +69,39 @@ func one(id: String, db := 0.0, pitch := 1.0) -> void:
 	p.play()
 	p.finished.connect(p.queue_free)
 
+var _q: Array = []
+var _vp: AudioStreamPlayer
+## Реплика из кусочков: слова рации играют подряд.
+func say(ids: Array, clear := true) -> void:
+	if clear:
+		_q.clear()
+	elif not _q.is_empty() or (_vp and _vp.playing):
+		return
+	if _vp == null:
+		_vp = AudioStreamPlayer.new()
+		_vp.finished.connect(_voice)
+		add_child(_vp)
+	one("radio", -8.0)
+	_q.append_array(ids)
+	if clear or not _vp.playing:
+		_voice()
+
+func _voice() -> void:
+	while not _q.is_empty():
+		var p := "res://assets/voice/%s.ogg" % _q.pop_front()
+		if ResourceLoader.exists(p):
+			_vp.stream = load(p)
+			_vp.play()
+			return
+
+static func num(n: int) -> Array:
+	var o := []
+	if n >= 1000:
+		o.append("k%d" % clampi(int(n / 1000.0), 1, 2))
+	if n % 1000 >= 100:
+		o.append("h%d" % int((n % 1000) / 100.0))
+	return o if not o.is_empty() else ["near"]
+
 func update(dt: float, d: Drone, loss: float, on: bool) -> void:
 	var t := d.throttle_now() if d else 0.0
 	_motor.volume_db = linear_to_db(clampf(t * 1.1, 0.0001, 0.8)) - 6.0 if on else -80.0

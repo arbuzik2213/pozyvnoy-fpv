@@ -54,6 +54,8 @@ func _ready() -> void:
 	var m := Mats.scene(model)
 	m.rotation.y = PI
 	add_child(m)
+	if role != "civil":
+		Team.dress(m, model.right(2), _rng)
 	for mi: MeshInstance3D in m.find_children("*", "MeshInstance3D", true, false):
 		mi.visibility_range_end = 420.0
 	var ap := m.find_children("*", "AnimationPlayer", true, false)
@@ -113,6 +115,9 @@ func los(p: Vector3) -> bool:
 	return get_world_3d().direct_space_state.intersect_ray(q).is_empty()
 
 func _decide() -> void:
+	if role == "ally":
+		_patrol()
+		return
 	_sense()
 	var d: Drone = flight.drone
 	var near := d != null and d.alive and d.armed

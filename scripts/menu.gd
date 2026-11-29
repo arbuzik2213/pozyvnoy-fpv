@@ -1,25 +1,25 @@
 extends Node3D
-## Меню — блиндаж оператора: стол, пульт, рация, карта, лампа. Слева журнал вылета.
+## Меню: блиндаж оператора. Один экран без прокрутки: внизу карточки со стрелками и большая кнопка «В полёт».
 
 var cam: Camera3D
 var ui: Control
-var body: VBoxContainer
 var lamp: OmniLight3D
-var page := "main"
+var overlay: Control
 var _t := 0.0
-var _yaw := 0.0
 var _busy := false
-var _map_mat: StandardMaterial3D
+var _cards := {}
+var _info: Label
 
 func _ready() -> void:
 	_room()
 	_make_ui()
-	_show("result" if not Game.last_result.is_empty() else "main")
+	if not Game.last_result.is_empty():
+		_result()
 	if Game.autotest != "":
 		_autotest()
 
 # ---------- комната ----------
-func _box(p: Vector3, s: Vector3, m: Material, rot := Vector3.ZERO) -> MeshInstance3D:
+func _box(p: Vector3, s: Vector3, m: Material, rot := Vector3.ZERO, parent: Node3D = null) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	var b := BoxMesh.new()
 	b.size = s
@@ -27,7 +27,7 @@ func _box(p: Vector3, s: Vector3, m: Material, rot := Vector3.ZERO) -> MeshInsta
 	mi.material_override = m
 	mi.position = p
 	mi.rotation = rot
-	add_child(mi)
+	(parent if parent else self).add_child(mi)
 	return mi
 
 func _prop(n: String, p: Vector3, yaw := 0.0, s := 1.0) -> Node3D:
@@ -44,20 +44,19 @@ func _room() -> void:
 	e.background_mode = Environment.BG_COLOR
 	e.background_color = Color(0.01, 0.01, 0.009)
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	e.ambient_light_color = Color(0.32, 0.34, 0.36)
+	e.ambient_light_color = Color(0.40, 0.42, 0.45)
 	e.ambient_light_energy = 0.5
 	e.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	e.tonemap_white = 1.6
 	we.environment = e
 	add_child(we)
-	var wood := Mats.world("brown_planks_03", 1.5, Color(0.62, 0.55, 0.46))
+	var wood := Mats.world("brown_planks_03", 1.5, Color(0.55, 0.50, 0.44))
 	var dirt := Mats.world("brown_mud_leaves_01", 2.0, Color(0.6, 0.55, 0.5))
 	_box(Vector3(0, -0.05, 0), Vector3(6, 0.1, 5), dirt)
 	_box(Vector3(0, 2.45, 0), Vector3(6, 0.1, 5), wood)
 	_box(Vector3(0, 1.2, -2.0), Vector3(6, 2.6, 0.1), wood)
 	_box(Vector3(-2.4, 1.2, 0), Vector3(0.1, 2.6, 5), dirt)
 	_box(Vector3(2.4, 1.2, 0), Vector3(0.1, 2.6, 5), wood)
-	# накат: брёвна и стойки
 	var lm := CylinderMesh.new()
 	lm.top_radius = 0.1
 	lm.bottom_radius = 0.11
@@ -70,114 +69,172 @@ func _room() -> void:
 		l.rotation = Vector3(0, 0, PI * 0.5)
 		l.position = Vector3(0, 2.32, -1.9 + i * 0.36)
 		add_child(l)
-	for p in [Vector3(-2.2, 1.2, -1.85), Vector3(2.2, 1.2, -1.85), Vector3(-0.55, 1.2, -1.88), Vector3(2.2, 1.2, 0.4)]:
+	for p in [Vector3(-2.2, 1.2, -1.85), Vector3(2.2, 1.2, -1.85), Vector3(2.2, 1.2, 0.4)]:
 		var l := MeshInstance3D.new()
 		l.mesh = lm
 		l.material_override = wood
 		l.position = p
 		add_child(l)
-	# стол
-	var desk := Mats.world("brown_planks_03", 0.9, Color(0.78, 0.7, 0.6))
-	_box(Vector3(0.55, 0.74, -1.45), Vector3(2.7, 0.05, 0.85), desk)
-	for x in [-0.7, 1.8]:
+	var desk := Mats.world("brown_planks_03", 0.9, Color(0.72, 0.65, 0.56))
+	_box(Vector3(0.0, 0.74, -1.45), Vector3(3.4, 0.05, 0.9), desk)
+	for x in [-1.6, 1.6]:
 		for z in [-1.8, -1.1]:
 			_box(Vector3(x, 0.37, z), Vector3(0.08, 0.74, 0.08), desk)
-	_prop("laptop", Vector3(0.5, 0.765, -1.5), 0.12)
-	_prop("radio", Vector3(1.35, 0.765, -1.55), -0.35)
-	_prop("thermos", Vector3(-0.35, 0.765, -1.55), 0.4)
-	_prop("quad", Vector3(-0.2, 0.765, -1.25), 2.6, 0.8)
-	_prop("crate2", Vector3(1.85, 0, -0.35), 1.45, 1.0)
-	_prop("crate", Vector3(1.85, 0.5, -0.3), 1.6, 0.6)
-	_prop("crate2", Vector3(-1.75, 0, -1.4), 0.15, 1.0)
-	_prop("jerrycan", Vector3(-1.0, 0, -1.7), 0.6)
-	_prop("jerrycan", Vector3(-0.8, 0, -1.55), 1.9)
-	_prop("shelf", Vector3(2.15, 0, -1.3), PI * 0.5, 0.95)
-	_prop("generator", Vector3(-1.9, 0, -0.1), 1.2, 0.7)
-	_prop("lamp", Vector3(0.5, 2.2, -1.2), 0.05, 0.8)
-	# экран монитора: живая помеха
-	var scr := _box(Vector3(0.5, 0.95, -1.5), Vector3(0.001, 0.001, 0.001), Mats.flat(Color.BLACK))
-	scr.visible = false
+	_laptop(Vector3(0.0, 0.765, -1.42))
+	_prop("radio", Vector3(0.72, 0.765, -1.5), -0.35, 0.9)
+	_prop("thermos", Vector3(-0.48, 0.765, -1.62), 0.4)
+	_prop("quad", Vector3(-0.72, 0.765, -1.3), 2.6, 0.85)
+	_prop("headset", Vector3(0.48, 0.765, -1.18), 2.7, 1.0)
+	_prop("crate2", Vector3(1.85, 0, -0.35), 1.45)
+	_prop("crate2", Vector3(-1.95, 0, -1.2), 1.4)
+	_prop("jerrycan", Vector3(-1.2, 0, -1.7), 0.6)
+	_prop("shelf", Vector3(1.9, 0, -1.75), 0.0, 0.95)
+	_prop("crate", Vector3(1.9, 1.02, -1.75), 0.1, 0.5)
+	_prop("ak", Vector3(-1.5, 0.79, -1.5), 1.2)
 	# карта на стене
-	_map_mat = StandardMaterial3D.new()
-	_map_mat.roughness = 1.0
-	_map_mat.albedo_texture = _paper_map()
-	var mp := MeshInstance3D.new()
-	var q := QuadMesh.new()
-	q.size = Vector2(1.15, 0.8)
-	mp.mesh = q
-	mp.material_override = _map_mat
-	mp.position = Vector3(0.75, 1.55, -1.94)
-	mp.rotation.z = 0.015
-	add_child(mp)
+	var mm := StandardMaterial3D.new()
+	mm.roughness = 1.0
+	mm.albedo_texture = _chart(Color(0.80, 0.77, 0.66), Color(0.62, 0.47, 0.32), Color(0.35, 0.2, 0.15), Color(0.5, 0.6, 0.42), Color(0.7, 0.1, 0.08))
+	for a in [[Vector3(-0.95, 1.5, -1.94), Vector2(0.95, 0.68), -0.02], [Vector3(1.0, 1.55, -1.94), Vector2(0.62, 0.45), 0.03]]:
+		var mp := MeshInstance3D.new()
+		var q := QuadMesh.new()
+		q.size = a[1]
+		mp.mesh = q
+		mp.material_override = mm
+		mp.position = a[0]
+		mp.rotation.z = a[2]
+		add_child(mp)
 	lamp = OmniLight3D.new()
-	lamp.position = Vector3(0.5, 2.0, -1.05)
-	lamp.light_color = Color(1.0, 0.80, 0.55)
+	lamp.position = Vector3(0.15, 2.0, -0.95)
+	lamp.light_color = Color(1.0, 0.82, 0.60)
 	lamp.omni_range = 5.5
-	lamp.light_energy = 2.1
+	lamp.light_energy = 1.7
 	lamp.shadow_enabled = true
 	add_child(lamp)
+	_prop("lamp", Vector3(0.15, 2.25, -1.0), 0.05, 0.8)
 	var cold := SpotLight3D.new()
 	cold.position = Vector3(-2.0, 2.2, 1.6)
 	cold.rotation_degrees = Vector3(-25, -30, 0)
 	cold.light_color = Color(0.55, 0.68, 0.85)
-	cold.light_energy = 1.2
+	cold.light_energy = 1.4
 	cold.spot_range = 7.0
-	cold.spot_angle = 40.0
+	cold.spot_angle = 42.0
 	add_child(cold)
-	var glow := OmniLight3D.new()
-	glow.position = Vector3(0.5, 1.05, -1.25)
-	glow.light_color = Color(0.5, 0.75, 0.95)
-	glow.omni_range = 1.1
-	glow.light_energy = 0.5
-	add_child(glow)
 	cam = Camera3D.new()
-	cam.fov = 52
+	cam.fov = 46
 	add_child(cam)
-	cam.position = Vector3(-0.25, 1.5, 1.05)
-	cam.rotation_degrees = Vector3(-10, -2, 0)
+	cam.position = Vector3(0.0, 1.42, 0.35)
+	cam.rotation_degrees = Vector3(-15, 0, 0)
 
-## Карта местности из того же рельефа, что и в игре: горизонтали, дороги, отметки.
-func _paper_map() -> ImageTexture:
+## Защищённый полевой ноутбук: толстый корпус, уголки, клавиши, экран с живой картой.
+func _laptop(p: Vector3) -> void:
+	var n := Node3D.new()
+	n.position = p
+	add_child(n)
+	var body := Mats.flat(Color(0.055, 0.06, 0.055), 0.55)
+	var rub := Mats.flat(Color(0.016, 0.016, 0.016), 0.9)
+	var key := Mats.flat(Color(0.03, 0.03, 0.032), 0.6)
+	var met := Mats.flat(Color(0.22, 0.23, 0.22), 0.4)
+	_box(Vector3(0, 0.022, 0), Vector3(0.44, 0.042, 0.31), body, Vector3.ZERO, n)
+	_box(Vector3(0, 0.044, -0.03), Vector3(0.40, 0.003, 0.17), rub, Vector3.ZERO, n)
+	for r in 5:
+		for c in 14:
+			if r == 4 and c > 3 and c < 9:
+				continue
+			_box(Vector3(-0.182 + c * 0.028, 0.0485, -0.095 + r * 0.032), Vector3(0.024, 0.007, 0.027), key, Vector3.ZERO, n)
+	_box(Vector3(-0.014, 0.0485, 0.033), Vector3(0.136, 0.007, 0.027), key, Vector3.ZERO, n)
+	_box(Vector3(0, 0.0445, 0.103), Vector3(0.11, 0.003, 0.062), rub, Vector3.ZERO, n)
+	for x in [-0.03, 0.03]:
+		_box(Vector3(x, 0.046, 0.142), Vector3(0.05, 0.004, 0.012), key, Vector3.ZERO, n)
+	for x in [-0.215, 0.215]:
+		for z in [-0.15, 0.15]:
+			_box(Vector3(x, 0.022, z), Vector3(0.03, 0.05, 0.03), rub, Vector3.ZERO, n)
+	# ручка спереди и защёлки
+	_box(Vector3(0, 0.02, 0.185), Vector3(0.2, 0.022, 0.018), rub, Vector3.ZERO, n)
+	for x in [-0.1, 0.1]:
+		_box(Vector3(x, 0.02, 0.17), Vector3(0.02, 0.022, 0.045), rub, Vector3.ZERO, n)
+	for x in [-0.15, 0.15]:
+		_box(Vector3(x, 0.03, 0.157), Vector3(0.03, 0.02, 0.006), met, Vector3.ZERO, n)
+	var lid := Node3D.new()
+	lid.position = Vector3(0, 0.045, -0.15)
+	lid.rotation.x = -0.26
+	n.add_child(lid)
+	_box(Vector3(0, 0.155, 0), Vector3(0.44, 0.31, 0.026), body, Vector3.ZERO, lid)
+	_box(Vector3(0, 0.16, 0.0135), Vector3(0.405, 0.27, 0.002), rub, Vector3.ZERO, lid)
+	for x in [-0.215, 0.215]:
+		for y in [0.0, 0.305]:
+			_box(Vector3(x, y, 0), Vector3(0.032, 0.036, 0.036), rub, Vector3.ZERO, lid)
+	for x in [-0.15, 0.15]:
+		_box(Vector3(x, 0.0, 0), Vector3(0.06, 0.024, 0.03), met, Vector3.ZERO, lid)
+	var scr := MeshInstance3D.new()
+	var q := QuadMesh.new()
+	q.size = Vector2(0.385, 0.25)
+	scr.mesh = q
+	var sm := StandardMaterial3D.new()
+	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	sm.albedo_texture = _chart(Color(0.035, 0.06, 0.055), Color(0.07, 0.15, 0.12), Color(0.62, 0.58, 0.40), Color(0.06, 0.20, 0.10), Color(0.95, 0.22, 0.15))
+	scr.material_override = sm
+	scr.position = Vector3(0, 0.162, 0.0155)
+	lid.add_child(scr)
+	var glow := OmniLight3D.new()
+	glow.position = p + Vector3(0, 0.22, 0.12)
+	glow.light_color = Color(0.55, 0.9, 0.75)
+	glow.omni_range = 0.8
+	glow.light_energy = 0.35
+	add_child(glow)
+
+## Карта из того же рельефа, что в игре.
+func _chart(bg: Color, iso: Color, road: Color, wood: Color, foe: Color) -> ImageTexture:
 	var w := World.new()
-	w.cfg = Game.MAPS[Game.map]
-	w.map_id = Game.map
-	w.rng.seed = int(w.cfg["seed"])
-	w._n1.seed = int(w.cfg["seed"])
-	w._n1.frequency = 0.0016
-	w._n1.fractal_octaves = 4
-	w._layout()
-	var W := 256
-	var H := 178
+	w.prepare()
+	var W := 288
+	var H := 190
 	var im := Image.create(W, H, false, Image.FORMAT_RGB8)
+	var k := 9.2
 	for y in H:
 		for x in W:
-			var p := Vector2(x - W * 0.5, y - H * 0.5) * 8.6
-			var v := w._n1.get_noise_2dv(p) * 26.0
-			var c := Color(0.80, 0.77, 0.66)
-			if fposmod(v, 2.0) < 0.16:
-				c = Color(0.62, 0.47, 0.32)
+			var p := Vector2(x - W * 0.5, y - H * 0.5) * k
+			var c := bg
+			if fposmod(w._n1.get_noise_2dv(p) * 26.0, 2.0) < 0.17:
+				c = iso
 			var q := (p - Vector2(40, -20)).rotated(-0.22)
 			if absf(absf(fposmod(q.x + 125.0, 250.0) - 125.0) - 125.0) < 8.0:
-				c = Color(0.55, 0.65, 0.45)
-			var rd := World.dist_line(p, w.road) if absi(int(p.y)) < 700 else 999.0
-			if rd < 9.0:
-				c = Color(0.35, 0.2, 0.15)
+				c = wood
 			if x % 32 == 0 or y % 32 == 0:
-				c = c.darkened(0.14)
-			if absf(p.distance_to(Vector2(w.base.x, w.base.z)) - 62.0) < 8.0:
-				c = Color(0.7, 0.1, 0.08)
-			if p.distance_to(Vector2(w.home.x, w.home.z)) < 26.0:
-				c = Color(0.1, 0.2, 0.6)
-			if Game.map != "fields" and p.distance_to(w.center) < 170.0 and fposmod(p.x, 48.0) < 26.0 and fposmod(p.y, 52.0) < 22.0:
-				c = Color(0.3, 0.27, 0.25)
-			var edge := mini(mini(x, W - x), mini(y, H - y))
-			c = c.darkened(clampf(0.25 - edge * 0.02, 0, 0.25) + randf() * 0.05)
+				c = c.darkened(0.16)
+			for t: Vector2 in [w.center, w.city]:
+				if p.distance_to(t) < 150.0 and fposmod(p.x, 46.0) < 24.0 and fposmod(p.y, 46.0) < 20.0:
+					c = road.darkened(0.25)
 			im.set_pixel(x, y, c)
+	for r: PackedVector2Array in w.roads:
+		for i in r.size() - 1:
+			for j in 4:
+				var p := r[i].lerp(r[i + 1], j / 4.0) / k + Vector2(W, H) * 0.5
+				if p.x > 1 and p.y > 1 and p.x < W - 2 and p.y < H - 2:
+					im.fill_rect(Rect2i(int(p.x), int(p.y), 2, 2), road)
+	for b: Vector3 in w.bases:
+		var c := Vector2(b.x, b.z) / k + Vector2(W, H) * 0.5
+		for a in 80:
+			var p := c + Vector2.from_angle(a * TAU / 80.0) * 8.0
+			im.fill_rect(Rect2i(int(p.x), int(p.y), 2, 2), foe)
+	var hp := Vector2(w.home.x, w.home.z) / k + Vector2(W, H) * 0.5
+	im.fill_rect(Rect2i(int(hp.x) - 3, int(hp.y) - 3, 7, 7), Color(0.2, 0.5, 0.95))
 	w.free()
 	im.generate_mipmaps()
 	return ImageTexture.create_from_image(im)
 
-# ---------- журнал ----------
+# ---------- экран ----------
+func _bar(c: Color, l: float, t: float, r: float, b: float, parent: Control) -> ColorRect:
+	var x := ColorRect.new()
+	x.color = c
+	x.anchor_left = l
+	x.anchor_top = t
+	x.anchor_right = r
+	x.anchor_bottom = b
+	x.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(x)
+	return x
+
 func _make_ui() -> void:
 	var l := CanvasLayer.new()
 	add_child(l)
@@ -185,169 +242,219 @@ func _make_ui() -> void:
 	ui.set_anchors_preset(Control.PRESET_FULL_RECT)
 	ui.theme = Ui.theme()
 	l.add_child(ui)
-	var panel := ColorRect.new()
-	panel.color = Ui.BG
-	panel.anchor_bottom = 1.0
-	panel.offset_right = 548
-	ui.add_child(panel)
-	var line := ColorRect.new()
-	line.color = Ui.ACC
-	line.anchor_bottom = 1.0
-	line.offset_left = 546
-	line.offset_right = 548
-	ui.add_child(line)
-	var sc := ScrollContainer.new()
-	sc.anchor_bottom = 1.0
-	sc.offset_left = 56
-	sc.offset_right = 528
-	sc.offset_top = 26
-	sc.offset_bottom = -20
-	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	ui.add_child(sc)
-	body = VBoxContainer.new()
-	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	body.add_theme_constant_override("separation", 7)
-	sc.add_child(body)
+	var top := _bar(Color(0.03, 0.033, 0.028, 0.82), 0, 0, 1, 0, ui)
+	top.offset_bottom = 74
+	var bot := _bar(Color(0.03, 0.033, 0.028, 0.86), 0, 1, 1, 1, ui)
+	bot.offset_top = -214
+	var t := Ui.label("ПОЗЫВНОЙ", 36)
+	t.position = Vector2(34, 12)
+	ui.add_child(t)
+	_info = Ui.label("", 16, Ui.DIM)
+	_info.position = Vector2(262, 28)
+	ui.add_child(_info)
+	var right := HBoxContainer.new()
+	right.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	right.offset_left = -480
+	right.offset_right = -24
+	right.offset_top = 14
+	right.offset_bottom = 60
+	right.alignment = BoxContainer.ALIGNMENT_END
+	right.add_theme_constant_override("separation", 8)
+	ui.add_child(right)
+	right.add_child(Ui.button("Обучение", func() -> void:
+		Game.tutorial_now = true
+		Game.mode = 0
+		Game.drone = "fpv7"
+		Game.weather = "clear"
+		_launch()))
+	right.add_child(Ui.button("Настройки", _options))
+	right.add_child(Ui.button("Авторы", _credits))
+	var row := HBoxContainer.new()
+	row.anchor_top = 1
+	row.anchor_right = 1
+	row.anchor_bottom = 1
+	row.offset_left = 24
+	row.offset_right = -24
+	row.offset_top = -196
+	row.offset_bottom = -22
+	row.add_theme_constant_override("separation", 10)
+	ui.add_child(row)
+	_card(row, "side", "СТОРОНА")
+	_card(row, "brig", "БРИГАДА")
+	_card(row, "drone", "ДРОН")
+	_card(row, "weather", "ПОГОДА")
+	var go := Ui.button("В ПОЛЁТ", _launch)
+	go.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	go.add_theme_font_size_override("font_size", 34)
+	go.add_theme_color_override("font_color", Color(0.07, 0.06, 0.04))
+	for s in ["normal", "hover"]:
+		go.add_theme_stylebox_override(s, Ui.box(Ui.ACC, Ui.ACC, 0))
+	go.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	go.size_flags_stretch_ratio = 1.05
+	row.add_child(go)
+	_refresh()
 
-func _head(t: String, sub := "") -> void:
-	body.add_child(Ui.label(t, 38, Ui.INK))
-	if sub != "":
-		var l := Ui.label(sub, 16, Ui.DIM)
-		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		body.add_child(l)
-	var r := ColorRect.new()
-	r.color = Ui.LINE
-	r.custom_minimum_size = Vector2(0, 1)
-	body.add_child(r)
+## Карточка: значение посередине, крупные стрелки по бокам. Нажатие на середину тоже листает.
+func _card(row: HBoxContainer, id: String, title: String) -> void:
+	var p := Panel.new()
+	p.add_theme_stylebox_override("panel", Ui.box(Color(0.10, 0.105, 0.088, 0.95), Ui.LINE, 0))
+	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(p)
+	var v := VBoxContainer.new()
+	v.set_anchors_preset(Control.PRESET_FULL_RECT)
+	v.offset_left = 14
+	v.offset_right = -14
+	v.offset_top = 8
+	v.offset_bottom = -60
+	p.add_child(v)
+	v.add_child(Ui.label(title, 14, Ui.ACC))
+	var name_ := Ui.label("", 21)
+	var about := Ui.label("", 14, Ui.DIM)
+	for x in [name_, about]:
+		x.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		x.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		v.add_child(x)
+	_cards[id] = [name_, about]
+	var h := HBoxContainer.new()
+	h.anchor_top = 1
+	h.anchor_right = 1
+	h.anchor_bottom = 1
+	h.offset_left = 8
+	h.offset_right = -8
+	h.offset_top = -54
+	h.offset_bottom = -8
+	p.add_child(h)
+	for d in [-1, 1]:
+		var b := Ui.button("‹" if d < 0 else "›", func() -> void: _turn(id, d))
+		b.alignment = HORIZONTAL_ALIGNMENT_CENTER
+		b.add_theme_font_size_override("font_size", 26)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		h.add_child(b)
 
-func _show(p: String) -> void:
-	page = p
-	for c in body.get_children():
-		body.remove_child(c)
-		c.queue_free()
-	match p:
-		"main":
-			_head("ПОЗЫВНОЙ", "Симулятор оператора FPV")
-			body.add_child(Ui.label("%s   ·   %s" % [Game.rank(), Game.brig()["name"]], 17, Ui.ACC))
-			body.add_child(Ui.row("Вылет", "%s · %s" % [Game.TASKS[Game.task]["name"], Game.MAPS[Game.map]["name"]], true, func() -> void: _show("task")))
-			body.add_child(Ui.row("Подразделение", "%s, %s" % [Game.SIDES[Game.side]["name"], Game.brig()["name"]], false, func() -> void: _show("side")))
-			body.add_child(Ui.row("Дрон", "%s" % Game.DRONES[Game.drone]["name"], false, func() -> void: _show("drone")))
-			body.add_child(Ui.row("Настройки", "Управление, графика, звук", false, func() -> void: _show("opts")))
-			body.add_child(Ui.row("Авторы", "Модели, текстуры, анимации", false, func() -> void: _show("credits")))
-			body.add_child(Ui.label("Вылетов %d, успешных %d, опыт %d" % [Game.sorties, Game.wins, Game.xp], 15, Ui.DIM))
+func _turn(id: String, d: int) -> void:
+	match id:
 		"side":
-			_head("Сторона", "Бригады вымышлены.")
-			for s in Game.SIDES:
-				body.add_child(Ui.row(Game.SIDES[s]["name"], Game.SIDES[s]["unit"], s == Game.side, func() -> void:
-					Game.side = s
-					Game.brigade = 0
-					_show("side")))
-			body.add_child(Ui.label("Бригада", 22, Ui.ACC))
-			for i in Game.BRIGADES[Game.side].size():
-				var b: Dictionary = Game.BRIGADES[Game.side][i]
-				body.add_child(Ui.row(b["name"], b["about"], i == Game.brigade, func() -> void:
-					Game.brigade = i
-					_show("side")))
-			_back()
-		"task":
-			_head("Задание")
-			for k in Game.TASKS:
-				body.add_child(Ui.row(Game.TASKS[k]["name"], Game.TASKS[k]["about"], k == Game.task, func() -> void:
-					Game.task = k
-					if k == "recon":
-						Game.drone = "recon"
-					elif Game.drone == "recon" and k != "free":
-						Game.drone = "fpv7"
-					_show("task")))
-			body.add_child(Ui.label("Местность", 22, Ui.ACC))
-			for k in Game.MAPS:
-				body.add_child(Ui.row(Game.MAPS[k]["name"], Game.MAPS[k]["about"], k == Game.map, func() -> void:
-					Game.map = k
-					_map_mat.albedo_texture = _paper_map()
-					_show("task")))
-			body.add_child(Ui.label("Погода", 22, Ui.ACC))
-			var g := GridContainer.new()
-			g.columns = 2
-			for k in Game.WEATHER:
-				var b := Ui.button(Game.WEATHER[k]["name"], func() -> void:
-					Game.weather = k
-					_show("task"), k == Game.weather)
-				b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-				b.custom_minimum_size = Vector2(0, 48)
-				g.add_child(b)
-			body.add_child(g)
-			body.add_child(Ui.row("Надеть очки", "Вылет", true, _launch))
-			_back()
-		"drone":
-			_head("Дрон")
-			for k in Game.DRONES:
-				var d: Dictionary = Game.DRONES[k]
-				body.add_child(Ui.row("%s   ×%d" % [d["name"], int(d["count"]) + int(Game.brig()["drones"])], d["about"], k == Game.drone, func() -> void:
-					Game.drone = k
-					_show("drone")))
-				body.add_child(Ui.label("%.1f кг, тяга %.1f:1, %dS %d мА·ч" % [d["mass"], d["twr"], d["cells"], int(d["cap"])], 14, Ui.DIM))
-			_back()
-		"opts":
-			_head("Настройки")
-			body.add_child(Ui.row("Режим: %s" % ("Акро" if Game.acro else "Угол"), "Акро: без стабилизации. Угол: сам выравнивается.", false, func() -> void:
-				Game.acro = not Game.acro
-				_show("opts")))
-			body.add_child(Ui.row("Графика: %s" % ["Экономно", "Нормально", "Красиво"][Game.quality], "Дальность деревьев, трава, тени", false, func() -> void:
-				Game.quality = (Game.quality + 1) % 3
-				_show("opts")))
-			body.add_child(Ui.row("Звук: %d%%" % int(Game.volume * 100), "", false, func() -> void:
-				Game.volume = fposmod(Game.volume + 0.2, 1.2)
-				Game.apply_volume()
-				_show("opts")))
-			_head("Как летать", "Левый стик: вверх-вниз газ, вбок поворот. Правый: наклон вперёд, назад и вбок. Газ остаётся там, где его отпустил. Сначала нажми «Моторы». Связь слабеет с расстоянием, за домами и рядом с РЭБ.")
-			_back()
-		"result":
-			var r := Game.last_result
-			_head(r["title"], "Задача выполнена" if r["win"] else "")
-			for t in ["Уничтожено техники: %d" % r["kills"], "Меток: %d" % r["marks"], "Опыт: %+d" % r["score"], "Звание: %s" % Game.rank()]:
-				body.add_child(Ui.label(t, 21))
-			body.add_child(Ui.row("Ещё вылет", "То же задание", true, _launch))
-			Game.last_result = {}
-			_back()
-		"credits":
-			_head("Авторы")
-			var f := FileAccess.get_file_as_string("res://ATTRIBUTION.txt")
-			var l := Ui.label(f, 14, Ui.DIM)
-			l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			body.add_child(l)
-			_back()
+			Game.side = "ru" if Game.side == "ua" else "ua"
+			Game.brigade = 0
+		"brig": Game.brigade = posmod(Game.brigade + d, Game.BRIGADES[Game.side].size())
+		"drone": Game.drone = _step(Game.DRONES.keys(), Game.drone, d)
+		"weather": Game.weather = _step(Game.WEATHER.keys(), Game.weather, d)
 	Game.save()
+	_refresh()
 
-func _back() -> void:
-	body.add_child(Ui.button("Назад", func() -> void: _show("main")))
+func _step(keys: Array, v: String, d: int) -> String:
+	return keys[posmod(keys.find(v) + d, keys.size())]
+
+func _refresh() -> void:
+	var dr: Dictionary = Game.DRONES[Game.drone]
+	var w: Dictionary = Game.WEATHER[Game.weather]
+	var band: String = {"ua": "Свои: жёлтые и синие повязки", "ru": "Свои: красные и белые повязки"}[Game.side]
+	var a := {"side": [Game.SIDES[Game.side]["name"], band], "brig": [Game.brig()["name"], Game.brig()["about"]],
+		"drone": ["%s ×%d" % [dr["name"], int(dr["count"]) + int(Game.brig()["drones"])], dr["about"]], "weather": [w["name"], "Ветер %d м/с" % int(w["wind"])]}
+	for k in a:
+		_cards[k][0].text = a[k][0]
+		_cards[k][1].text = a[k][1]
+	_info.text = "%s · вылетов %d · опыт %d" % [Game.rank(), Game.sorties, Game.xp]
+
+func _sheet(title: String) -> VBoxContainer:
+	if is_instance_valid(overlay):
+		overlay.queue_free()
+	overlay = Control.new()
+	overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	ui.add_child(overlay)
+	var dim := _bar(Color(0, 0, 0, 0.6), 0, 0, 1, 1, overlay)
+	dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	var p := Panel.new()
+	p.add_theme_stylebox_override("panel", Ui.box(Color(0.07, 0.074, 0.062, 1), Ui.ACC, 4))
+	p.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	p.offset_left = -330
+	p.offset_right = 330
+	p.offset_top = -270
+	p.offset_bottom = 270
+	overlay.add_child(p)
+	var v := VBoxContainer.new()
+	v.set_anchors_preset(Control.PRESET_FULL_RECT)
+	v.offset_left = 30
+	v.offset_right = -26
+	v.offset_top = 20
+	v.offset_bottom = -20
+	v.add_theme_constant_override("separation", 10)
+	p.add_child(v)
+	v.add_child(Ui.label(title, 30))
+	return v
+
+func _close(v: VBoxContainer, t := "Готово") -> void:
+	var sp := Control.new()
+	sp.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(sp)
+	var b := Ui.button(t, func() -> void: overlay.queue_free(), true)
+	b.custom_minimum_size = Vector2(0, 56)
+	v.add_child(b)
+
+func _options() -> void:
+	var v := _sheet("Настройки")
+	v.add_child(Ui.row("Управление: %s" % ["Лёгкое", "Угол", "Акро"][Game.mode], ["Отпустил стики, и дрон висит на месте", "Сам выравнивается, газ держишь ты", "Как настоящий FPV, без помощи. Для опытных"][Game.mode], true, func() -> void:
+		Game.mode = (Game.mode + 1) % 3
+		_options()))
+	v.add_child(Ui.row("Графика: %s" % ["Экономно", "Нормально", "Красиво"][Game.quality], "Дальность деревьев, трава, тени", false, func() -> void:
+		Game.quality = (Game.quality + 1) % 3
+		_options()))
+	v.add_child(Ui.row("Звук: %d%%" % int(Game.volume * 100), "Моторы, взрывы, рация", false, func() -> void:
+		Game.volume = fposmod(snappedf(Game.volume, 0.2) + 0.2, 1.2)
+		Game.apply_volume()
+		_options()))
+	Game.save()
+	_close(v)
+
+func _credits() -> void:
+	var v := _sheet("Авторы")
+	var sc := ScrollContainer.new()
+	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(sc)
+	var l := Ui.label(FileAccess.get_file_as_string("res://ATTRIBUTION.txt"), 14, Ui.DIM)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sc.add_child(l)
+	_close(v, "Закрыть")
+
+func _result() -> void:
+	var r := Game.last_result
+	Game.last_result = {}
+	var v := _sheet(r["title"])
+	for t in ["Уничтожено техники: %d" % r["kills"], "Поставлено меток: %d" % r["marks"], "Опыт: %+d" % r["score"], "Звание: %s" % Game.rank()]:
+		v.add_child(Ui.label(t, 22))
+	_close(v, "Дальше")
 
 func _launch() -> void:
 	if _busy:
 		return
 	_busy = true
+	if not Game.tutorial_done:
+		Game.tutorial_now = true
+		Game.mode = 0
+		Game.drone = "fpv7"
 	Game.save()
-	# наклониться к столу и надеть очки
 	ui.visible = false
 	var t := create_tween().set_parallel()
 	t.set_ease(Tween.EASE_IN_OUT).set_trans(Tween.TRANS_CUBIC)
-	t.tween_property(cam, "position", Vector3(0.5, 1.15, -0.95), 1.1)
-	t.tween_property(cam, "rotation_degrees", Vector3(-14, 0, 0), 1.1)
+	t.tween_property(cam, "position", Vector3(0.0, 1.0, -1.12), 1.0)
+	t.tween_property(cam, "rotation_degrees", Vector3(-12, 0, 0), 1.0)
 	t.chain().tween_callback(func() -> void: get_tree().change_scene_to_file("res://scenes/flight.tscn"))
 
 func _process(dt: float) -> void:
 	_t += dt
-	# лампа от генератора слегка плывёт
-	lamp.light_energy = 2.1 + sin(_t * 37.0) * 0.03 + (0.0 if sin(_t * 0.7) < 0.985 else -0.6)
+	lamp.light_energy = 1.7 + sin(_t * 37.0) * 0.03 + (0.0 if sin(_t * 0.7) < 0.985 else -0.6)
 	if not _busy:
-		cam.position = Vector3(-0.25, 1.5 + sin(_t * 0.9) * 0.006, 1.05)
-		cam.rotation_degrees = Vector3(-10 + sin(_t * 0.5) * 0.25, -2 + sin(_t * 0.31) * 0.5, 0)
+		cam.position.y = 1.42 + sin(_t * 0.9) * 0.005
+		cam.rotation_degrees = Vector3(-15 + sin(_t * 0.5) * 0.25, sin(_t * 0.31) * 0.6, 0)
 
 func _autotest() -> void:
 	if Game.autotest != "menu":
 		get_tree().change_scene_to_file.call_deferred("res://scenes/flight.tscn")
 		return
-	for p in ["main", "side", "task"]:
-		_show(p)
+	for p in ["main", "opts"]:
+		if p == "opts":
+			_options()
 		for i in 8:
 			await get_tree().process_frame
 		await RenderingServer.frame_post_draw

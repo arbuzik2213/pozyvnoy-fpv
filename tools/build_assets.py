@@ -495,7 +495,7 @@ for S, s in (('Left', 'l'), ('Right', 'r')):
     MAP.update({f'{S}Shoulder': f'clavicle_{s}', f'{S}Arm': f'upperarm_{s}', f'{S}ForeArm': f'lowerarm_{s}', f'{S}Hand': f'hand_{s}',
                 f'{S}UpLeg': f'thigh_{s}', f'{S}Leg': f'calf_{s}', f'{S}Foot': f'foot_{s}', f'{S}ToeBase': f'ball_{s}'})
 NEXT = {f'{S}{a}': f'{S}{b}' for S in ('Left', 'Right') for a, b in (('Arm', 'ForeArm'), ('ForeArm', 'Hand'), ('UpLeg', 'Leg'), ('Leg', 'Foot'))}
-CLIPS = {'Idle': 'Idle_Loop', 'Walk': 'Walk_Loop', 'Jog': 'Jog_Fwd_Loop', 'Sprint': 'Sprint_Loop', 'Aim': 'Pistol_Idle_Loop', 'Crouch': 'Crouch_Idle_Loop', 'Death': 'Death01'}
+CLIPS = {'Idle': 'Idle_Loop', 'Walk': 'Walk_Loop', 'Jog': 'Jog_Fwd_Loop', 'Sprint': 'Sprint_Loop', 'Aim': 'Pistol_Idle_Loop', 'Crouch': 'Crouch_Idle_Loop', 'Death': 'Death01', 'Ride': 'Driving_Loop'}
 
 
 def key(n):
@@ -750,6 +750,13 @@ JOBS = [
     ('lamp', lambda: simple('lamp', 'caged_hanging_light', 0, 1.1, axis=0, n_tri=3000, px=256)),
     ('thermos', lambda: simple('thermos', 'plastic_thermos', 0, .3, axis=2, n_tri=1500, px=256)),
     ('quad', lambda: simple('quad', 'drone', 0, .5, axis=0, n_tri=12000, px=1024)),
+    ('pitbike', lambda: simple('pitbike', 'pitbike', 0, 1.75, n_tri=6000, px=512)),
+    ('moto', lambda: simple('moto', 'moto', 0, 2.0, n_tri=7000)),
+    ('atv', lambda: simple('atv', 'atv', 0, 2.1, n_tri=6000)),
+    ('pickup', lambda: simple('pickup', 'pickup', 0, 4.8, n_tri=9000, px=1024)),
+    ('bus', lambda: simple('bus', 'bus', 0, 9.5, n_tri=9000)),
+    ('headset', lambda: simple('headset', 'headset', 0, .2, axis=0, n_tri=4000)),
+    ('ak', lambda: simple('ak', 'ak', 0, .94, n_tri=4000)),
     ('birch_a', lambda: tree('birch_a', 'birch', ('birch-1',), 13)),
     ('birch_b', lambda: tree('birch_b', 'birch', ('birch-4',), 11)),
     ('birch_c', lambda: tree('birch_c', 'birch', ('birch-2',), 15)),

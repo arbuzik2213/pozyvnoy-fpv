@@ -24,6 +24,11 @@ var score := 0
 var need := 0
 var civ_hit := 0
 var ended := false
+var tutor: Tutorial
+var last_hit: Object
+var ally_hit := 0
+var _said := {}
+var _chat := 25.0
 var zoom := 1.0
 var cam_tilt := 0.0
 var bombs := 0
@@ -34,6 +39,8 @@ var _goal: Label
 var _hud: Control
 var _radio: VBoxContainer
 var _loading: Label
+var _mode_btn: Button
+var _take: Button
 var _targets: Array[Vehicle] = []
 var _falling: Array = []
 var _cols: Array = []
@@ -60,7 +67,7 @@ func _ready() -> void:
 	var list := ["kamaz", "house_old", "house_scan", "house_wood", "ruin_small", "ruin_wall", "wreck2", "vaz", "lada", "covered_car", "uaz",
 		"t80", "t72", "btr70", "btr80", "mtlb", "m777", "sandbags", "crate", "generator", "antenna", "barrier", "tyre", "chicken", "grass",
 		"birch_a", "birch_b", "birch_c", "pine_a", "birch_a_far", "birch_b_far", "birch_c_far", "pine_a_far", "shrub_a", "shrub_b",
-		"civ_f", "civ_w", "civ_m", "sol_ua", "sol_ru"]
+		"pitbike", "moto", "atv", "pickup", "bus", "civ_f", "civ_w", "civ_m", "sol_ua", "sol_ru"]
 	for i in list.size():
 		_loading.text = "Развёртываем пульт…  %d%%" % int(i * 100.0 / list.size())
 		await get_tree().process_frame
@@ -78,8 +85,8 @@ func _build() -> void:
 	_environment()
 	world = World.new()
 	add_child(world)
-	world.build(Game.map, float(_w["rain"]))
-	wind = Wind.new(float(_w["wind"]), float(_w["gust"]), int(Game.MAPS[Game.map]["seed"]) * 37)
+	world.build(float(_w["rain"]))
+	wind = Wind.new(float(_w["wind"]), float(_w["gust"]), randi() % 600)
 	wind.ground = world.h
 	fx = Fx.new()
 	add_child(fx)
@@ -99,7 +106,13 @@ func _build() -> void:
 	world._lap("units")
 	_make_hud()
 	_spawn_drone()
-	_say(_brief())
+	if Game.tutorial_now:
+		Game.tutorial_now = false
+		tutor = Tutorial.new()
+		add_child(tutor)
+		tutor.start(self)
+	else:
+		_say("Гнездо: карта открыта, лети куда хочешь. Жми «Взлёт».", ["start"])
 
 func _environment() -> void:
 	var we := WorldEnvironment.new()
@@ -119,14 +132,14 @@ func _environment() -> void:
 	e.tonemap_white = 1.4
 	e.fog_enabled = true
 	e.fog_density = float(_w["fog"])
-	e.fog_light_color = {"clear": Color(0.62, 0.70, 0.79), "dusk": Color(0.66, 0.45, 0.33)}.get(Game.weather, Color(0.56, 0.59, 0.61))
+	e.fog_light_color = {"clear": Color(0.62, 0.70, 0.79), "dusk": Color(0.52, 0.45, 0.43)}.get(Game.weather, Color(0.56, 0.59, 0.61))
 	e.fog_sky_affect = clampf(float(_w["fog"]) * 130.0, 0.0, 0.95)
 	e.fog_aerial_perspective = 0.35
 	we.environment = e
 	add_child(we)
 	var sun := DirectionalLight3D.new()
 	sun.light_energy = float(_w["sun"])
-	sun.light_color = Color(1.0, 0.66, 0.42) if Game.weather == "dusk" else Color(1.0, 0.95, 0.87)
+	sun.light_color = Color(1.0, 0.78, 0.60) if Game.weather == "dusk" else Color(1.0, 0.95, 0.87)
 	sun.rotation_degrees = Vector3(-9 if Game.weather == "dusk" else -46, 38, 0)
 	sun.shadow_enabled = Game.weather in ["clear", "dusk", "windy"]
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
@@ -135,8 +148,8 @@ func _environment() -> void:
 	add_child(sun)
 
 # ---------- население ----------
-func _veh(k: String, path: PackedVector2Array, i: int, dir := 1, lane := 0.0) -> Vehicle:
-	var v := Vehicle.new()
+func _veh(k: String, path: PackedVector2Array, i: int, dir := 1, lane := 0.0, team := "civ") -> Vehicle:
+	var v := _team(Vehicle.new(), team)
 	v.setup(world, self, k, path, i, dir)
 	v.lane = lane
 	add_child(v)
@@ -153,62 +166,86 @@ func _person(role: String, model: String, p: Vector2, roam := 16.0) -> Person:
 	add_child(n)
 	return n
 
+func _team(v: Vehicle, t: String) -> Vehicle:
+	v.team = t
+	v.enemy = t == Game.enemy()
+	return v
+
 func _spawn_units() -> void:
 	var r := world.rng
-	var ua := Game.enemy() == "ua"
-	var sol := "sol_ua" if ua else "sol_ru"
-	var base := Vector2(world.base.x, world.base.z)
-	# колонна на дороге
-	var col := ["btr80", "mtlb", "kamaz", "t80", "btr70"] if not ua else ["btr70", "kamaz", "t72", "mtlb", "uaz"]
-	for i in col.size():
-		var v := _veh(col[i], world.road, world.road.size() - 8 - i * 3, -1, 4.0)
-		if Game.task == "hunt":
-			_targets.append(v)
-	# база
+	var foe := Game.enemy()
+	var own := Game.side
 	var none := PackedVector2Array()
-	var park := ["rab", "kamaz", "t80", "m777", "btr80", "uaz"] if not ua else ["rab", "m777", "t72", "kamaz", "btr70", "uaz"]
-	for i in park.size():
-		var a := TAU * i / park.size() + 0.35
-		var v := _veh(park[i], none, 0)
-		var d := 20.0 if i % 2 == 0 else 54.0
-		v.position = world.on(base.x + cos(a) * d, base.y + sin(a) * d)
-		v.rotation.y = a * 2.0
-		v._settle(1.0)
-		if Game.task == "base" or Game.task == "recon":
-			_targets.append(v)
-	for i in [10, 15, 20][clampi(Game.quality, 0, 2)]:
-		var a := r.randf() * TAU
-		_person("soldier", sol, base + Vector2(cos(a), sin(a)) * r.randf_range(8, 85), 14.0)
-	# посты вдоль дороги
+	var heavy := {"ru": ["t80", "btr80", "mtlb", "kamaz", "t72"], "ua": ["t72", "btr70", "mtlb", "kamaz", "btr80"]}
+	# колонны на трёх дорогах
 	for k in 3:
-		var p := world.road[int(world.road.size() * (0.45 + 0.14 * k))] + Vector2(12, 10)
+		var rd: PackedVector2Array = world.roads[[0, 2, 3][k]]
+		for i in 3:
+			_veh(heavy[foe][(i + k) % 5], rd, rd.size() - 6 - i * 3, -1, 4.0, foe)
+	# питбайки, мотоциклы, квадроциклы, пикапы
+	var light := ["pitbike", "moto", "atv", "pickup", "pitbike", "uaz", "moto", "pitbike"]
+	for i in light.size():
+		var rd: PackedVector2Array = world.roads[i % 4]
+		_veh(light[i], rd, int(rd.size() * (0.35 + 0.07 * i)) % rd.size(), 1 if i % 2 == 0 else -1, 0.0 if i % 2 == 0 else 4.0, foe)
+	# базы
+	var park := ["rab", "kamaz", heavy[foe][0], "m777", heavy[foe][1], "uaz", "pitbike", "atv"]
+	for bi in world.bases.size():
+		var base := Vector2(world.bases[bi].x, world.bases[bi].z)
+		for i in park.size():
+			if bi == 2 and i == 3:
+				continue
+			var a := TAU * i / park.size() + 0.35 + bi
+			var v := _veh(park[i], none, 0, 1, 0.0, foe)
+			var d := 21.0 if i % 2 == 0 else 52.0
+			v.position = world.on(base.x + cos(a) * d, base.y + sin(a) * d)
+			v.rotation.y = a * 2.0
+			v._settle(1.0)
+		for i in [5, 8, 11][clampi(Game.quality, 0, 2)]:
+			var a := r.randf() * TAU
+			_person("soldier", "sol_" + foe, base + Vector2(cos(a), sin(a)) * r.randf_range(8, 80), 14.0)
+	# посты и пехота в окопах
+	for a in [[-330, 190], [300, 60], [-340, -300], [60, -690], [430, 340]]:
 		for i in 2:
-			_person("soldier", sol, p + Vector2(i * 4.0, r.randf() * 4.0), 7.0)
-	# мирные люди, машины, куры
+			_person("soldier", "sol_" + foe, Vector2(a[0] + 8 + i * 5.0, a[1] + 10.0), 8.0)
+	# свои: позиция у точки взлёта и пост на дороге
+	var hp := Vector2(world.home.x, world.home.z)
+	for i in 6:
+		_person("ally", "sol_" + own, hp + Vector2.from_angle(i * 1.05) * r.randf_range(8, 22), 7.0)
+	for i in 4:
+		_person("ally", "sol_" + own, Vector2(-740 + i * 6.0, 395 + i * 3.0), 6.0)
+	var op := [heavy[own][0], heavy[own][1], "pickup", "pitbike"]
+	for i in op.size():
+		var v := _veh(op[i], none, 0, 1, 0.0, own)
+		var p := hp + Vector2.from_angle(i * 0.7 + 1.9) * 30.0
+		v.position = world.on(p.x, p.y)
+		v.rotation.y = i * 1.1
+		v._settle(1.0)
+	_veh("moto", world.road, 6, 1, 0.0, own)
+	# мирные
 	var civ := ["civ_f", "civ_w", "civ_m"]
-	var n := {"fields": 4, "village": 10, "city": 12}[Game.map] as int
-	for i in n:
-		var p := world.center + Vector2(r.randfn(0, 60), r.randfn(0, 60))
+	for i in 16:
+		var c: Vector2 = world.center if i % 2 == 0 else world.city
+		var p := c + Vector2(r.randfn(0, 60), r.randfn(0, 60))
 		if world.is_free(p):
 			_person("civil", civ[i % 3], p, 26.0)
-	var cars := ["vaz", "lada", "kamaz_civ", "uaz_civ", "vaz"]
-	for i in {"fields": 2, "village": 4, "city": 5}[Game.map] as int:
-		_veh(cars[i], world.road, 8 + i * 17, 1 if i % 2 == 0 else -1, 0.0 if i % 2 == 0 else 4.0)
-	if Game.map != "fields":
-		_veh("lada", world.street, 0, 1, 0.0)
-	for i in {"fields": 8, "village": 26, "city": 6}[Game.map] as int:
-		var yard := world.center + Vector2(r.randf_range(-70, 70), r.randf_range(-70, 70)) * (0.4 if i % 2 == 0 else 1.0)
+	var cars := ["vaz", "lada", "kamaz_civ", "uaz_civ", "pickup_civ", "lada"]
+	for i in cars.size():
+		var rd: PackedVector2Array = world.roads[i % 3]
+		_veh(cars[i], rd, int(rd.size() * (0.15 + 0.1 * i)), 1 if i % 2 == 0 else -1, 0.0 if i % 2 == 0 else 4.0, "civ")
+	_veh("vaz", world.street, 0, 1, 0.0, "civ")
+	for i in 26:
 		var c := Chicken.new()
-		c.setup(world, self, world.on(yard.x, yard.y))
+		var p := world.center + Vector2(r.randf_range(-75, 75), r.randf_range(-75, 75))
+		c.setup(world, self, world.on(p.x, p.y))
 		add_child(c)
-	need = {"hunt": 4, "base": 5, "recon": 5, "free": 0}[Game.task]
 
 func _spawn_drone() -> void:
 	if is_instance_valid(drone):
 		drone.queue_free()
 	drone = Drone.new()
 	drone.setup(_spec, wind, float(Game.brig()["cap"]))
-	drone.acro = Game.acro
+	drone.acro = Game.mode == 2
+	drone.assist = Game.mode == 0
 	add_child(drone)
 	drone.global_position = world.home + Vector3(0, 0.35, 0)
 	var to := world.base - world.home
@@ -217,9 +254,13 @@ func _spawn_drone() -> void:
 	zoom = 1.0
 	lost_t = 0.0
 	_dead_cam = false
-	cam_tilt = float(_spec["tilt"])
+	cam_tilt = -10.0 if drone.assist and _spec["kind"] == "strike" else float(_spec["tilt"])
 	bombs = 3 if _spec["kind"] == "bomber" else 0
-	sticks.spring_throttle = _spec["kind"] != "strike"
+	sticks.spring_throttle = _spec["kind"] != "strike" or drone.assist
+	if is_instance_valid(_mode_btn):
+		_mode_btn.text = ["Лёгкий", "Угол", "Акро"][Game.mode]
+	if is_instance_valid(_take):
+		_take.visible = true
 	sticks.reset()
 	osd.noise = 0.0
 
@@ -264,30 +305,40 @@ func _make_hud() -> void:
 	_goal = Ui.label("", 15, Ui.INK)
 	_goal.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
 	_goal.add_theme_constant_override("outline_size", 5)
-	_goal.position = Vector2(18, 70)
+	_goal.position = Vector2(16, 292)
 	_hud.add_child(_goal)
-	_btn("Меню", Vector2(14, 14), false, func() -> void: _finish("Вылет прерван", false))
-	_btn("Рация", Vector2(14, 120), false, func() -> void: _radio.visible = not _radio.visible)
-	_btn("Моторы", Vector2(14, 14), true, func() -> void:
-		drone.armed = not drone.armed if drone.linear_velocity.length() < 2.0 or not drone.armed else true
+	# кнопки столбиками в средней трети экрана: там OSD пустой
+	_btn("Меню", Vector2(12, 148), false, func() -> void: _finish("Вылет окончен", kills > 0))
+	_btn("Рация", Vector2(12, 200), false, func() -> void: _radio.visible = not _radio.visible)
+	_take = _btn("Взлёт", Vector2(12, 148), true, func() -> void:
+		drone.takeoff()
+		_take.visible = false
 		sound.one("click"))
+	_take.add_theme_stylebox_override("normal", Ui.box(Ui.ACC, Ui.ACC, 0))
+	_take.add_theme_color_override("font_color", Color(0.06, 0.05, 0.03))
 	match _spec["kind"]:
 		"strike":
-			_btn("Акро / Угол", Vector2(14, 68), true, func() -> void:
-				drone.acro = not drone.acro
-				Game.acro = drone.acro)
+			_mode_btn = _btn("Лёгкий", Vector2(12, 200), true, func() -> void:
+				Game.mode = (Game.mode + 1) % 3
+				drone.acro = Game.mode == 2
+				drone.assist = Game.mode == 0
+				drone._hold_alt = NAN
+				cam_tilt = -10.0 if drone.assist else float(_spec["tilt"])
+				sticks.spring_throttle = drone.assist
+				sticks._thr = 0.5 if drone.assist else 1.0 / float(_spec["twr"])
+				_mode_btn.text = ["Лёгкий", "Угол", "Акро"][Game.mode])
 		"bomber":
-			_btn("Сброс", Vector2(14, 68), true, _drop)
+			_btn("Сброс", Vector2(12, 200), true, _drop)
 		"recon":
-			_btn("Метка", Vector2(14, 68), true, _mark)
-			_btn("Зум", Vector2(14, 122), true, func() -> void: zoom = 1.0 if zoom > 6.0 else zoom * 2.0)
-			_btn("Камера +", Vector2(14, 176), true, func() -> void: cam_tilt = minf(cam_tilt + 10.0, 20.0))
-			_btn("Камера −", Vector2(14, 230), true, func() -> void: cam_tilt = maxf(cam_tilt - 10.0, -85.0))
+			_btn("Метка", Vector2(12, 200), true, _mark)
+			_btn("Зум", Vector2(12, 252), true, func() -> void: zoom = 1.0 if zoom > 6.0 else zoom * 2.0)
+			_btn("Камера +", Vector2(12, 304), true, func() -> void: cam_tilt = minf(cam_tilt + 10.0, 20.0))
+			_btn("Камера −", Vector2(12, 356), true, func() -> void: cam_tilt = maxf(cam_tilt - 10.0, -85.0))
 	_radio = VBoxContainer.new()
-	_radio.position = Vector2(14, 174)
+	_radio.position = Vector2(146, 148)
 	_radio.visible = false
 	_hud.add_child(_radio)
-	for a in [["Дай цель", _cmd_target], ["Где РЭБ?", _cmd_jam], ["Арта по метке", _cmd_arty], ["Домой", func() -> void: _finish("Отход по команде", kills >= need and need > 0 and _spec["kind"] != "recon")]]:
+	for a in [["Дай цель", _cmd_target], ["Где РЭБ?", _cmd_jam], ["Арта по метке", _cmd_arty], ["Домой", func() -> void: _finish("Вернулся на точку", kills > 0)]]:
 		var f: Callable = a[1]
 		var b := Ui.button(a[0], func() -> void:
 			_radio.visible = false
@@ -295,7 +346,7 @@ func _make_hud() -> void:
 		b.custom_minimum_size = Vector2(170, 44)
 		_radio.add_child(b)
 
-func _btn(t: String, p: Vector2, right: bool, f: Callable) -> void:
+func _btn(t: String, p: Vector2, right: bool, f: Callable) -> Button:
 	var b := Ui.button(t, f)
 	b.custom_minimum_size = Vector2(124, 46)
 	b.modulate.a = 0.82
@@ -309,20 +360,35 @@ func _btn(t: String, p: Vector2, right: bool, f: Callable) -> void:
 		b.offset_right = p.x + 124
 	b.offset_top = p.y
 	b.offset_bottom = p.y + 46
+	return b
 
-func _say(t: String) -> void:
-	_msg.text = t
-	sound.one("radio", -6.0)
+func _say(t: String, voice: Array = []) -> void:
+	_msg.text = t if tutor == null else ""
+	sound.say(voice)
 	get_tree().create_timer(6.5).timeout.connect(func() -> void:
 		if _msg.text == t:
 			_msg.text = "")
 
-func _brief() -> String:
-	match Game.task:
-		"hunt": return "Гнездо: колонна на дороге, минимум %d машины. Включай моторы." % need
-		"base": return "Гнездо: опорник в поле. Первым делом РЭБ, без неё связь лучше. Включай моторы."
-		"recon": return "Гнездо: найди базу и поставь %d меток на технику. Включай моторы." % need
-	return "Гнездо: свободный вылет. Включай моторы."
+## Предупреждение голосом не чаще раза в 25 секунд.
+func _warn(id: String) -> void:
+	if tutor == null and float(_said.get(id, -99.0)) < Time.get_ticks_msec() / 1000.0 - 25.0:
+		_said[id] = Time.get_ticks_msec() / 1000.0
+		sound.say([id], false)
+
+func _voice_where(p: Vector3) -> Array:
+	var d := p - drone.global_position
+	var az := int(fposmod(rad_to_deg(atan2(d.x, -d.z)), 360.0))
+	return ["az", "n%d" % int(az / 100.0), "n%d" % (int(az / 10.0) % 10), "n%d" % (az % 10), "dist"] + Sound.num(int(Vector2(d.x, d.z).length()))
+
+func _vname(v: Vehicle) -> String:
+	match v.kind:
+		"t80", "t72": return "v_tank"
+		"btr70", "btr80": return "v_apc"
+		"mtlb": return "v_mtlb"
+		"m777": return "v_gun"
+		"rab": return "v_jam"
+		"pitbike", "moto", "atv": return "v_bike"
+	return "v_car"
 
 # ---------- рация ----------
 func _where(p: Vector3) -> String:
@@ -330,29 +396,36 @@ func _where(p: Vector3) -> String:
 	var az := fposmod(rad_to_deg(atan2(d.x, -d.z)), 360.0)
 	return "азимут %03d, %d м" % [int(az), int(Vector2(d.x, d.z).length() / 10.0) * 10]
 
-func _cmd_target() -> void:
+func _near(only := "") -> Vehicle:
 	var best: Vehicle = null
-	for v in get_tree().get_nodes_in_group("vehicle"):
-		if not v.dead and bool(v.info["mil"]) and not (Game.task == "recon" and v.marked) and (_targets.is_empty() or v in _targets):
+	for v: Vehicle in get_tree().get_nodes_in_group("vehicle"):
+		if not v.dead and v.enemy and (only == "" or v.kind == only):
 			if best == null or v.global_position.distance_to(drone.global_position) < best.global_position.distance_to(drone.global_position):
 				best = v
-	_say("Гнездо: целей нет." if best == null else "Гнездо: %s, %s." % [best.info["name"], _where(best.global_position)])
+	return best
+
+func _cmd_target() -> void:
+	var v := _near()
+	if v == null:
+		_say("Гнездо: целей не вижу.", ["no_target"])
+	else:
+		_say("Гнездо: %s, %s." % [v.info["name"], _where(v.global_position)], ["target", _vname(v)] + _voice_where(v.global_position))
 
 func _cmd_jam() -> void:
-	for v in get_tree().get_nodes_in_group("vehicle"):
-		if v.kind == "rab" and not v.dead:
-			_say("Гнездо: РЭБ, %s. Давит метров на %d." % [_where(v.global_position), int(JAM_R)])
-			return
-	_say("Гнездо: РЭБ больше не работает.")
+	var v := _near("rab")
+	if v == null:
+		_say("Гнездо: РЭБ поблизости нет.", ["jam_none"])
+	else:
+		_say("Гнездо: РЭБ, %s." % _where(v.global_position), ["jam"] + _voice_where(v.global_position))
 
 func _cmd_arty() -> void:
 	if arty <= 0:
-		_say("Гнездо: у арты пусто.")
+		_say("Гнездо: у арты пусто.", ["arty_none"])
 		return
-	for v in get_tree().get_nodes_in_group("vehicle"):
+	for v: Vehicle in get_tree().get_nodes_in_group("vehicle"):
 		if v.marked and not v.dead:
 			arty -= 1
-			_say("Гнездо: принял, %s. Подлёт двенадцать секунд." % v.info["name"])
+			_say("Гнездо: принял, %s. Двенадцать секунд." % v.info["name"], ["arty_ok"])
 			for i in 4:
 				get_tree().create_timer(12.0 + i * 1.1).timeout.connect(func() -> void:
 					if is_instance_valid(v) and not ended:
@@ -360,13 +433,13 @@ func _cmd_arty() -> void:
 						var p: Vector3 = v.global_position + Vector3(randfn(0, s * 0.5), 0, randfn(0, s * 0.5))
 						_explode(world.on(p.x, p.z), 2.4, null, Vector3.DOWN))
 			return
-	_say("Гнездо: нет меток. Нужен разведчик.")
+	_say("Гнездо: нет меток. Нужен разведчик.", ["no_mark"])
 
 func _mark() -> void:
 	var best: Vehicle = null
 	var ba := 0.05 / zoom + 0.012
 	var f := -cam.global_transform.basis.z
-	for v in get_tree().get_nodes_in_group("vehicle"):
+	for v: Vehicle in get_tree().get_nodes_in_group("vehicle"):
 		var to: Vector3 = v.global_position + Vector3(0, 1, 0) - cam.global_position
 		var a := f.angle_to(to)
 		if a < ba and to.length() < 1100.0 and not v.dead:
@@ -376,14 +449,16 @@ func _mark() -> void:
 				ba = a
 	sound.one("click")
 	if best == null:
-		_say("В перекрестии пусто.")
-	elif not bool(best.info["mil"]):
-		_say("Гнездо: это гражданские, отставить.")
+		_say("В перекрестии пусто.", ["mark_empty"])
+	elif best.team == "civ":
+		_say("Гнездо: это гражданские, отставить.", ["mark_civ"])
+	elif not best.enemy:
+		_say("Гнездо: это свои, отставить.", ["mark_ally"])
 	elif not best.marked:
 		best.marked = true
 		marks += 1
 		score += 30
-		_say("Гнездо: есть метка, %s. Всего %d." % [best.info["name"], marks])
+		_say("Гнездо: есть метка, %s." % best.info["name"], ["mark", _vname(best)])
 
 func _drop() -> void:
 	if bombs <= 0 or not drone.armed or not drone.alive:
@@ -404,6 +479,7 @@ func _drop() -> void:
 func enemy_shot(from: Vector3, speed: float, sigma: float, dmg: float) -> void:
 	if not drone.alive or ended:
 		return
+	_warn("shot_at")
 	var p := drone.global_position
 	var dist := from.distance_to(p)
 	var t := dist / speed
@@ -421,7 +497,7 @@ func enemy_shot(from: Vector3, speed: float, sigma: float, dmg: float) -> void:
 				drone.damage(dmg)
 				_shake = 0.25
 				if drone.alive:
-					_say("Попадание, держи дрон!"))
+					_say("Попадание, держи дрон!", ["hit"]))
 
 func _explode(pos: Vector3, power: float, direct: Object, dir: Vector3) -> void:
 	fx.boom(pos, 0.7 + power * 0.45)
@@ -444,6 +520,8 @@ func _explode(pos: Vector3, power: float, direct: Object, dir: Vector3) -> void:
 			p.die()
 			if p.role == "civil":
 				_civil()
+			elif p.role == "ally":
+				_ally()
 			else:
 				score += 15
 		elif r < 120.0:
@@ -454,34 +532,31 @@ func _explode(pos: Vector3, power: float, direct: Object, dir: Vector3) -> void:
 func _civil() -> void:
 	civ_hit += 1
 	score -= 300
-	_say("Гнездо: там гражданские! Прекратить!")
-	if civ_hit >= 1 and Game.task != "free":
-		get_tree().create_timer(3.0).timeout.connect(func() -> void: _finish("Пострадали мирные жители. Тебя отстранили.", false))
+	_say("Гнездо: там гражданские! Прекратить!", ["civ"])
+	get_tree().create_timer(4.0).timeout.connect(func() -> void: _finish("Пострадали мирные. Тебя отстранили.", false))
+
+func _ally() -> void:
+	ally_hit += 1
+	score -= 200
+	_say("Гнездо: ты что творишь, это свои!", ["ally"])
+	if ally_hit > 1:
+		get_tree().create_timer(4.0).timeout.connect(func() -> void: _finish("Огонь по своим. Тебя отстранили.", false))
 
 func on_kill(v: Vehicle) -> void:
-	if not bool(v.info["mil"]):
+	if v.team == "civ":
 		_civil()
-		return
-	kills += 1
-	score += int(v.info["xp"])
-	if v.kind == "rab":
-		_say("Гнездо: РЭБ горит. Связь лучше.")
+	elif not v.enemy:
+		_ally()
 	else:
-		_say("Гнездо: %s поражён." % v.info["name"])
-	_check()
-
-func _check() -> void:
-	if ended or need <= 0:
-		return
-	var n := marks
-	if Game.task != "recon":
-		n = 0
-		for t in _targets:
-			n += int(t.dead)
-	if n >= need:
-		get_tree().create_timer(4.0).timeout.connect(func() -> void: _finish("Задача выполнена", true))
+		kills += 1
+		score += int(v.info["xp"])
+		if v.kind == "rab":
+			_say("Гнездо: РЭБ горит, связь станет лучше.", ["jam_dead"])
+		else:
+			_say("Гнездо: %s поражён." % v.info["name"], [_vname(v), "killed"] + (["good"] if kills % 2 == 0 else []))
 
 func _on_crash(hit: Object, speed: float, pos: Vector3) -> void:
+	last_hit = hit
 	_dead_cam = true
 	_rest = 2.6
 	var kind: String = _spec["kind"]
@@ -524,6 +599,7 @@ func _physics_process(dt: float) -> void:
 		return
 	wind.t += dt
 	drone.stick = sticks.out
+	drone.unflip(dt)
 	for i in range(_falling.size() - 1, -1, -1):
 		var m: MeshInstance3D = _falling[i][0]
 		var v: Vector3 = _falling[i][1]
@@ -549,7 +625,9 @@ func _process(dt: float) -> void:
 			if drones_left > 0:
 				_spawn_drone()
 				loss = 0.0
-				_say("Гнездо: новый борт готов, осталось %d. Моторы!" % drones_left)
+				if tutor:
+					drones_left = maxi(drones_left, 3)
+				_say("Гнездо: новый борт готов, осталось %d." % drones_left, ["new"])
 			else:
 				_finish("Дроны кончились", false)
 				return
@@ -563,8 +641,14 @@ func _process(dt: float) -> void:
 			drone.link_ok = false
 		if drone.battery_left() <= 0.0 and drone.armed and drone.linear_velocity.length() < 0.6 and drone.throttle_now() < 0.1:
 			drone.die(null)
-		if _spec["kind"] == "recon":
-			_check()
+		if drone.battery_left() < 0.2:
+			_warn("low")
+		elif loss > 0.62:
+			_warn("link")
+		_chat -= dt
+		if _chat <= 0.0 and tutor == null:
+			_chat = randf_range(35, 70)
+			sound.say(["ch_%d" % (randi() % 6 + 1)], false)
 	var l := loss if _dead_cam else maxf(loss, 0.0)
 	post.set_shader_parameter("loss", l)
 	post.set_shader_parameter("jam", 0.0 if _dead_cam else clampf(jam * 1.2, 0, 1))
@@ -575,7 +659,10 @@ func _camera(dt: float) -> void:
 	_shake = maxf(_shake - dt, 0.0)
 	var b := drone.global_transform.basis
 	var strike: bool = _spec["kind"] == "strike"
-	if not strike:
+	if strike and drone.assist:
+		# лёгкий режим: горизонт почти ровный, лишь лёгкий крен
+		b = Basis(Vector3.UP, b.get_euler().y).slerp(b.orthonormalized(), 0.22)
+	elif not strike:
 		# подвес гасит крен и тангаж
 		b = Basis(Vector3.UP, b.get_euler().y)
 	var vib := 0.0 if not strike else drone.throttle_now() * 0.0022 + _shake * 0.06
@@ -590,7 +677,7 @@ func _hud_update() -> void:
 	osd.noise = loss
 	osd.d = {"ch": 1, "mw": 100 if loss < 0.2 else 400 if loss < 0.5 else 800, "rssi": int(-42 - loss * 68), "rate": 7, "lq": int(clampf(99.0 * (1.0 - loss * loss), 0, 99)),
 		"cell": drone.cell_volts(), "bat": drone.battery_left(), "amps": drone.amps, "sats": 19 - int(jam * 15.0) if jam > 0.0 else 19,
-		"mode": "AIR" if drone.acro and _spec["kind"] == "strike" else "ANGL" if _spec["kind"] == "strike" else "POS", "time": drone.flight_time, "name": _spec["osd"],
+		"mode": "EASY" if drone.assist and _spec["kind"] == "strike" else "AIR" if drone.acro and _spec["kind"] == "strike" else "ANGL" if _spec["kind"] == "strike" else "POS", "time": drone.flight_time, "name": _spec["osd"],
 		"speed": drone.linear_velocity.length() * 3.6, "alt": p.y - world.home.y, "home": Vector2(to.x, to.z).length(),
 		"home_dir": atan2(to.x, -to.z) + yaw,
 		"extra": "X%d" % int(zoom) if _spec["kind"] == "recon" else "DROP%d" % bombs if _spec["kind"] == "bomber" else ""}
@@ -603,12 +690,7 @@ func _hud_update() -> void:
 	elif loss > 0.6: w = "LINK LOW"
 	elif drone.cell_volts() < 3.5: w = "LOW BATTERY"
 	osd.warn = w
-	var n := marks
-	if Game.task != "recon":
-		n = 0
-		for t in _targets:
-			n += int(t.dead)
-	_goal.text = "%s%s\nБортов: %d" % [Game.TASKS[Game.task]["name"], "" if need == 0 else "  %d/%d" % [n, need], drones_left]
+	_goal.text = "Поражено: %d   Меток: %d\nБортов: %d" % [kills, marks, drones_left]
 
 func _finish(t: String, win: bool) -> void:
 	if ended:
@@ -641,38 +723,50 @@ func _look(p: Vector3, at: Vector3) -> void:
 func _autotest() -> void:
 	set_process(false)
 	_hud_update()
-	var id := Game.map
 	await get_tree().create_timer(0.5).timeout
 	_camera(1.0)
+	var id := Game.autotest
 	await _snap(id + "_home")
 	_hud.visible = false
-	if Game.autotest != "all":
-		_look(world.base + Vector3(-60, 26, 70), world.base)
-		await _snap(id + "_base")
-		_look(Vector3(world.center.x - 70, world.h(world.center.x, world.center.y) + 30, world.center.y + 75), world.on(world.center.x, world.center.y, 4))
-		await _snap(id + "_center")
-		var s := get_tree().get_nodes_in_group("soldier")[0] as Person
-		_look(s.global_position + Vector3(2.6, 1.7, 2.6), s.global_position + Vector3(0, 1.0, 0))
-		osd.visible = false
-		await _snap(id + "_soldier")
-		s.goal = s.global_position + Vector3(30, 0, 0)
-		s.state = Person.FLEE
-		s._think = 99.0
-		await get_tree().create_timer(1.2).timeout
-		_look(s.global_position + Vector3(1.0, 1.3, 3.2), s.global_position + Vector3(0, 0.95, 0))
-		await _snap(id + "_run")
-		var v := _targets[0] if _targets.size() > 0 else get_tree().get_nodes_in_group("vehicle")[0] as Vehicle
-		_look(v.global_position + Vector3(7, 4, 7), v.global_position + Vector3(0, 1, 0))
-		await _snap(id + "_veh")
-		osd.visible = true
-		post.set_shader_parameter("loss", 0.62)
-		_look(world.base + Vector3(-40, 10, 40), world.base)
-		await _snap(id + "_loss")
-		# физика: взлёт, висение, разгон
-		drone.armed = true
+	osd.visible = false
+	post.set_shader_parameter("recon", 1.0)
+	var c3 := func(p: Vector2, y: float) -> Vector3: return world.on(p.x, p.y, y)
+	_look(world.bases[0] + Vector3(-48, 20, 56), world.bases[0])
+	await _snap(id + "_base")
+	_look(c3.call(world.center + Vector2(-60, 70), 28.0), c3.call(world.center, 2.0))
+	await _snap(id + "_village")
+	_look(c3.call(world.city + Vector2(-75, 85), 30.0), c3.call(world.city, 6.0))
+	await _snap(id + "_city")
+	if id == "clear":
+		for t in ["soldier", "ally"]:
+			var s := get_tree().get_nodes_in_group(t)[0] as Person
+			_look(s.global_position - s.global_basis.z * 1.9 + Vector3(0.9, 1.6, 0), s.global_position + Vector3(0, 1.25, 0))
+			await _snap(id + "_" + t)
+		for k in ["t80", "pitbike", "moto", "atv", "pickup", "btr80", "rab"]:
+			for v: Vehicle in get_tree().get_nodes_in_group("vehicle"):
+				if v.kind == k:
+					v.path = PackedVector2Array()
+					_look(v.global_position + v.global_basis * (Vector3(1.0, 0.55, -1.0) * maxf(v._size.z * 1.0, 2.6)), v.global_position + Vector3(0, v._size.y * 0.45, 0))
+					await _snap(id + "_v_" + k)
+					break
+		# лёгкий режим: взлёт, вперёд, стоп
+		drone.takeoff()
 		sticks.set_process(false)
-		for step in [[Vector4(0, 0, 0, 0.36), 3.0], [Vector4(0, 0.8, 0, 0.55), 5.0], [Vector4(0.6, 0, 0.4, 0.4), 2.0]]:
-			sticks.out = step[0]
-			await get_tree().create_timer(step[1]).timeout
-			printerr("PHYS stick ", step[0], " pos ", drone.global_position, " v ", drone.linear_velocity.length(), " rate ", drone.angular_velocity.length(), " up ", drone.global_transform.basis.y.y, " V ", drone.cell_volts(), " A ", drone.amps, " alive ", drone.alive)
+		for step in [["hover", Vector4(0, 0, 0, 0.5), 4.0], ["fwd", Vector4(0, 1, 0, 0.5), 4.0], ["stop", Vector4(0, 0, 0, 0.5), 3.5], ["turn", Vector4(0, 0, 1, 0.7), 2.0]]:
+			sticks.out = step[1]
+			await get_tree().create_timer(step[2]).timeout
+			printerr("PHYS ", step[0], " alt ", drone.global_position.y - world.home.y, " v ", drone.linear_velocity.length(), " up ", drone.global_transform.basis.y.y, " A ", drone.amps, " yaw ", drone.angular_velocity.y, " alive ", drone.alive)
+		# бой: подрыв по врагу, проверка огня ботов
+		var foe := _near("kamaz")
+		_explode(foe.global_position + Vector3(0, 1, 0), 1.5, foe, Vector3.DOWN)
+		printerr("PHYS kill dead=", foe.dead, " kills=", kills, " score=", score)
+		var sol := get_tree().get_nodes_in_group("soldier")[0] as Person
+		drone.global_position = sol.global_position + Vector3(12, 14, 12)
+		drone._hold_alt = drone.global_position.y
+		sticks.out = Vector4(0, 0, 0, 0.5)
+		for i in 10:
+			await get_tree().create_timer(1.0).timeout
+			printerr("PHYS fight seen=", sol.seen, " state=", sol.state, " hp=", drone.health, " alive=", drone.alive)
+			if not drone.alive:
+				break
 	get_tree().quit()

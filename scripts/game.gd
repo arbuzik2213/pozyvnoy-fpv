@@ -36,11 +36,6 @@ const DRONES := {
 		"mass": 0.92, "twr": 2.2, "cells": 4, "cap": 5000.0, "hover_a": 9.0, "cda": Vector3(0.016, 0.026, 0.014), "tau": 0.05, "rate": 220.0, "tilt": -15.0, "power": 0.0, "count": 2},
 }
 
-const MAPS := {
-	"fields": {"name": "Поля под Вербовым", "about": "Посадки, окопы, опорник в чистом поле.", "seed": 7, "relief": 16.0},
-	"village": {"name": "Хутор Терновый", "about": "Разбитые хаты, дворы, куры. За хутором база.", "seed": 23, "relief": 20.0},
-	"city": {"name": "Микрорайон Южный", "about": "Хрущёвки после боёв. Связь рвётся за домами.", "seed": 41, "relief": 8.0},
-}
 
 const WEATHER := {
 	"clear": {"name": "Ясно", "wind": 2.0, "gust": 1.0, "rain": 0.0, "fog": 0.0006, "sun": 1.5, "sky": 1.0},
@@ -50,20 +45,14 @@ const WEATHER := {
 	"dusk": {"name": "Закат", "wind": 3.0, "gust": 2.0, "rain": 0.0, "fog": 0.0015, "sun": 0.9, "sky": 0.45},
 }
 
-const TASKS := {
-	"hunt": {"name": "Охота на колонну", "about": "Сожги технику на марше."},
-	"base": {"name": "Удар по базе", "about": "Уничтожь РЭБ и технику на опорнике."},
-	"recon": {"name": "Разведка", "about": "Найди и отметь технику у базы."},
-	"free": {"name": "Свободный вылет", "about": "Без задания. Летай и привыкай."},
-}
 
 var side := "ua"
 var brigade := 0
 var drone := "fpv7"
-var map := "fields"
 var weather := "clear"
-var task := "hunt"
-var acro := false
+var mode := 0            # 0 лёгкое, 1 угол, 2 акро
+var tutorial_done := false
+var tutorial_now := false
 var quality := 1
 var volume := 0.8
 var xp := 0
@@ -77,10 +66,7 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--shot="):
 			autotest = a.substr(7)
-		if a.begins_with("--map="):
-			map = a.substr(6)
-			task = {"fields": "hunt", "village": "base", "city": "hunt"}[map]
-			weather = {"fields": "clear", "village": "dusk", "city": "rain"}[map]
+			weather = {"dusk": "dusk", "rain": "rain"}.get(autotest, "clear")
 	apply_volume()
 
 func brig() -> Dictionary:
@@ -99,8 +85,8 @@ func apply_volume() -> void:
 func save() -> void:
 	var f := FileAccess.open(SAVE, FileAccess.WRITE)
 	if f:
-		f.store_string(JSON.stringify({"side": side, "brigade": brigade, "drone": drone, "map": map,
-			"weather": weather, "task": task, "acro": acro, "quality": quality, "volume": volume,
+		f.store_string(JSON.stringify({"side": side, "brigade": brigade, "drone": drone,
+			"weather": weather, "mode": mode, "tut": tutorial_done, "quality": quality, "volume": volume,
 			"xp": xp, "wins": wins, "sorties": sorties}))
 
 func load_save() -> void:
@@ -112,10 +98,9 @@ func load_save() -> void:
 	side = d["side"] if SIDES.has(d.get("side", "")) else side
 	brigade = clampi(int(d.get("brigade", 0)), 0, BRIGADES[side].size() - 1)
 	drone = d["drone"] if DRONES.has(d.get("drone", "")) else drone
-	map = d["map"] if MAPS.has(d.get("map", "")) else map
 	weather = d["weather"] if WEATHER.has(d.get("weather", "")) else weather
-	task = d["task"] if TASKS.has(d.get("task", "")) else task
-	acro = bool(d.get("acro", acro))
+	mode = clampi(int(d.get("mode", 0)), 0, 2)
+	tutorial_done = bool(d.get("tut", false))
 	quality = int(d.get("quality", quality))
 	volume = float(d.get("volume", volume))
 	xp = int(d.get("xp", 0))

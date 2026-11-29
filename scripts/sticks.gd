@@ -1,16 +1,17 @@
 class_name Sticks
 extends Control
-## Два стика как на пульте: левый газ/курс, правый тангаж/крен. Плюс геймпад и клавиатура.
+## Два больших стика. Лёгкий режим: отпустил, и дрон висит. Плюс геймпад и клавиатура.
 
-const R := 92.0
+const R := 125.0
 var out := Vector4.ZERO
-var spring_throttle := false
-var show_pads := true
-var _thr := 0.0
+var spring_throttle := true
+var hint := ""            # lu ld lr ru: какой стик подсветить
+var _thr := 0.5
+var _t0 := 0.0
 var _id := [-1, -1]
 var _c := [Vector2.ZERO, Vector2.ZERO]
 var _v := [Vector2.ZERO, Vector2.ZERO]
-var _t0 := 0.0
+var _t := 0.0
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -19,23 +20,21 @@ func _ready() -> void:
 func reset() -> void:
 	_thr = 0.5 if spring_throttle else 0.0
 	_v = [Vector2.ZERO, Vector2.ZERO]
-	_id = [-1, -1]
 
 func _home(i: int) -> Vector2:
-	return Vector2(R + 48.0, size.y - R - 60.0) if i == 0 else Vector2(size.x - R - 48.0, size.y - R - 60.0)
+	return Vector2(R + 22.0, size.y - R - 22.0) if i == 0 else Vector2(size.x - R - 22.0, size.y - R - 22.0)
 
 func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventScreenTouch:
 		var p: Vector2 = e.position
 		if e.pressed:
 			var i := 0 if p.x < size.x * 0.5 else 1
-			if _id[i] == -1 and p.y > size.y * 0.28:
+			if _id[i] == -1 and p.y > size.y * 0.3:
 				_id[i] = e.index
-				_c[i] = p
+				# палец внутри стика: центр на месте, снаружи: стик переезжает под палец
+				_c[i] = _home(i) if p.distance_to(_home(i)) < R * 0.5 else p
 				_t0 = _thr
-				if i == 0 and not spring_throttle:
-					# палец не сбивает уже выставленный газ
-					_c[0] = p + Vector2(0, (_thr - 0.5) * 2.0 * R)
+				_c[i] = p if i == 0 and not spring_throttle else _c[i]
 		else:
 			for i in 2:
 				if _id[i] == e.index:
@@ -46,14 +45,18 @@ func _unhandled_input(e: InputEvent) -> void:
 	elif e is InputEventScreenDrag:
 		for i in 2:
 			if _id[i] == e.index:
-				_v[i] = ((e.position - _c[i]) / R).clamp(-Vector2.ONE, Vector2.ONE)
+				_v[i] = ((e.position - _c[i]) / (R * 0.8)).clamp(-Vector2.ONE, Vector2.ONE)
 				if i == 0:
-					_thr = clampf(0.5 - _v[0].y * 0.5, 0.0, 1.0)
+					if spring_throttle:
+						_thr = 0.5 - _v[0].y * 0.5
+					else:
+						_thr = clampf(_t0 - (e.position.y - _c[0].y) / (R * 1.5), 0.0, 1.0)
 
 func _dead(x: float) -> float:
-	return 0.0 if absf(x) < 0.06 else (x - signf(x) * 0.06) / 0.94
+	return 0.0 if absf(x) < 0.08 else (x - signf(x) * 0.08) / 0.92
 
 func _process(dt: float) -> void:
+	_t += dt
 	var o := Vector4(_dead(_v[1].x), _dead(-_v[1].y), _dead(_v[0].x), _thr)
 	for j in Input.get_connected_joypads():
 		o.x += _dead(Input.get_joy_axis(j, JOY_AXIS_RIGHT_X))
@@ -78,17 +81,31 @@ func _process(dt: float) -> void:
 	out = o.clamp(Vector4(-1, -1, -1, 0), Vector4.ONE)
 	queue_redraw()
 
+func _tri(c: Vector2, d: Vector2, s: float, col: Color) -> void:
+	var n := Vector2(-d.y, d.x)
+	draw_colored_polygon(PackedVector2Array([c + d * s, c - d * s * 0.5 + n * s * 0.8, c - d * s * 0.5 - n * s * 0.8]), col)
+
 func _draw() -> void:
-	if not show_pads:
-		return
+	var font := get_theme_default_font()
 	for i in 2:
 		var c: Vector2 = _c[i] if _id[i] != -1 else _home(i)
-		var a := 0.34 if _id[i] != -1 else 0.16
-		draw_rect(Rect2(c - Vector2.ONE * R, Vector2.ONE * R * 2.0), Color(1, 1, 1, a), false, 1.5)
-		draw_line(c - Vector2(R, 0), c + Vector2(R, 0), Color(1, 1, 1, a * 0.4), 1.0)
-		draw_line(c - Vector2(0, R), c + Vector2(0, R), Color(1, 1, 1, a * 0.4), 1.0)
-		var k: Vector2 = _v[i] * R
-		if i == 0:
-			k.y = (0.5 - _thr) * 2.0 * R
-		draw_circle(c + k, 25.0, Color(1, 1, 1, a * 0.7))
-		draw_arc(c + k, 25.0, 0, TAU, 28, Color(1, 1, 1, a + 0.2), 1.5, true)
+		var hot := hint != "" and hint[0] == "lr"[i]
+		var a := 0.5 if _id[i] != -1 else 0.3
+		var col := Color(1, 1, 1, a)
+		if hot:
+			col = Color(1.0, 0.72, 0.2, 0.55 + 0.4 * sin(_t * 6.0))
+		draw_circle(c, R, Color(0, 0, 0, 0.16))
+		draw_arc(c, R, 0, TAU, 64, col, 3.0 if hot else 1.8, true)
+		for d in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
+			_tri(c + d * (R - 17.0), d, 9.0, Color(col, a + 0.1))
+		var names: Array = ["ВЫШЕ" if spring_throttle else "ГАЗ", "ВПЕРЁД"]
+		draw_string(font, c + Vector2(-60, -R + 46.0), names[i], HORIZONTAL_ALIGNMENT_CENTER, 120, 14, Color(1, 1, 1, a + 0.15))
+		var k: Vector2 = _v[i] * R * 0.62
+		if i == 0 and not spring_throttle:
+			k.y = (0.5 - _thr) * 2.0 * R * 0.62
+		if hot and _id[i] == -1:
+			var w := (0.5 + 0.5 * sin(_t * 3.0)) * R * 0.6
+			var dir: Vector2 = {"lu": Vector2.UP, "ld": Vector2.DOWN, "lr": Vector2.RIGHT, "ru": Vector2.UP}[hint]
+			k = dir * w
+		draw_circle(c + k, 36.0, Color(1, 1, 1, a * 0.55))
+		draw_arc(c + k, 36.0, 0, TAU, 36, Color(1, 1, 1, a + 0.25), 2.0, true)

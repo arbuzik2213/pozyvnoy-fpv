@@ -12,6 +12,11 @@ const KINDS := {
 	"uaz": {"name": "УАЗ", "hp": 0.5, "speed": 13.0, "mil": true, "gun": true, "xp": 40},
 	"kamaz": {"name": "КамАЗ", "hp": 0.6, "speed": 11.0, "mil": true, "gun": false, "xp": 50},
 	"rab": {"name": "РЭБ", "hp": 0.6, "speed": 0.0, "mil": true, "gun": false, "xp": 140},
+	"pitbike": {"name": "Питбайк", "hp": 0.15, "speed": 14.0, "mil": true, "gun": false, "xp": 35, "rider": Vector3(0, 0.36, 0.12)},
+	"moto": {"name": "Мотоцикл", "hp": 0.2, "speed": 15.0, "mil": true, "gun": false, "xp": 40, "rider": Vector3(0, 0.34, 0.15)},
+	"atv": {"name": "Квадроцикл", "hp": 0.25, "speed": 12.0, "mil": true, "gun": false, "xp": 45, "rider": Vector3(0, 0.4, 0.15)},
+	"pickup": {"name": "Пикап", "hp": 0.4, "speed": 13.0, "mil": true, "gun": true, "xp": 45},
+	"pickup_civ": {"name": "Пикап", "hp": 0.4, "speed": 10.0, "mil": false, "gun": false, "xp": 0},
 	"vaz": {"name": "Жигули", "hp": 0.3, "speed": 11.0, "mil": false, "gun": false, "xp": 0},
 	"lada": {"name": "Жигули", "hp": 0.3, "speed": 13.0, "mil": false, "gun": false, "xp": 0},
 	"kamaz_civ": {"name": "Грузовик", "hp": 0.6, "speed": 9.0, "mil": false, "gun": false, "xp": 0},
@@ -19,6 +24,8 @@ const KINDS := {
 }
 
 var kind := "kamaz"
+var team := "civ"
+var enemy := false
 var info: Dictionary
 var hp := 1.0
 var dead := false
@@ -72,6 +79,19 @@ func _ready() -> void:
 		var ant := Mats.scene("antenna")
 		ant.position = Vector3(0, _size.y * 0.92, 1.4)
 		add_child(ant)
+	if team != "civ":
+		Team.mark(self, team, _size, _model.find_children("*", "MeshInstance3D", true, false))
+	if info.has("rider"):
+		var rd := Mats.scene("sol_" + team)
+		rd.position = info["rider"]
+		rd.rotation.y = PI
+		_model.add_child(rd)
+		var rg := RandomNumberGenerator.new()
+		rg.seed = get_instance_id()
+		Team.dress(rd, team, rg)
+		var ap := rd.find_children("*", "AnimationPlayer", true, false)
+		if ap.size() > 0 and (ap[0] as AnimationPlayer).has_animation("Ride"):
+			(ap[0] as AnimationPlayer).play("Ride")
 	var c := CollisionShape3D.new()
 	var s := BoxShape3D.new()
 	s.size = _size * Vector3(0.92, 0.9, 0.92)
@@ -113,10 +133,10 @@ func _physics_process(dt: float) -> void:
 			var q := PhysicsRayQueryParameters3D.create(global_position + Vector3(0, _size.y + 0.6, 0), d.global_position, 1)
 			_vis = get_world_3d().direct_space_state.intersect_ray(q).is_empty()
 		_seen = clampf(_seen + (0.12 * flight.visibility if _vis and dist < 200.0 else -0.04), 0.0, 1.4)
-		if _seen > 0.8 and bool(info["mil"]):
+		if _seen > 0.8 and enemy:
 			get_tree().call_group("soldier", "radio", global_position)
 	_drive(dt, _seen > 0.8, dist)
-	if bool(info["gun"]) and _seen > 0.8 and _vis and dist < 260.0 and _cool <= 0.0:
+	if enemy and bool(info["gun"]) and _seen > 0.8 and _vis and dist < 260.0 and _cool <= 0.0:
 		if _burst <= 0:
 			_burst = 7
 			_cool = randf_range(0.7, 1.6)
