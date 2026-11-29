@@ -1,7 +1,8 @@
 name: Build game
 on:
   workflow_dispatch:
-    inputs: {apk: {description: "собрать APK", default: "yes"}}
+    inputs: {apk: {description: "собрать APK", default: "yes"}
+      one: {description: "одна карта", default: ""}}
 permissions: {contents: write}
 env: {V: 4.7.2}
 jobs:
@@ -16,18 +17,20 @@ jobs:
           curl -sLo g.zip $B/Godot_v$V-stable_linux.x86_64.zip; unzip -q g.zip; sudo mv Godot_v$V-stable_linux.x86_64 /usr/local/bin/godot
           curl -sLo t.tpz $B/Godot_v$V-stable_export_templates.tpz; mkdir -p ~/.local/share/godot/export_templates
           unzip -q t.tpz; mv templates ~/.local/share/godot/export_templates/$V.stable; rm t.tpz
-          sudo apt-get update -qq; sudo apt-get install -y -qq mesa-vulkan-drivers xvfb libvulkan1 >/dev/null
+          sudo apt-get update -qq; sudo apt-get install -y -qq mesa-vulkan-drivers xvfb libvulkan1 gdb >/dev/null
       - name: Import
         run: |
           godot --headless --path . --import > import.log 2>&1 || true
           grep -E "SCRIPT ERROR|Parse Error|ERROR|at:" import.log | head -60 || true
           ! grep -qE 'Parse Error|Compile Error' import.log
       - name: Shots
+        env: {ONE: "${{ inputs.one }}"}
         run: |
           mkdir -p shots; export HOME=$HOME
-          run() { timeout 240 xvfb-run -a -s "-screen 0 960x432x24" godot --path . --resolution 960x432 --audio-driver Dummy -- "$@" > shots/log_$2.txt 2>&1; grep -E "SHOT|LAP|PHYS|SCRIPT ERROR|ERROR|at:|GDScript" shots/log_$2.txt | sort | uniq -c | sort -rn | head -50; }
-          run --shot=menu menu || true
-          for m in fields village city; do run --shot=$m $m --map=$m || true; done
+          run() { timeout 200 xvfb-run -a -s "-screen 0 960x432x24" godot --path . --resolution 960x432 --audio-driver Dummy -- "$@" > shots/log_$2.txt 2>&1; grep -E "SHOT|LAP|PHYS|SCRIPT ERROR|ERROR|at:|GDScript" shots/log_$2.txt | sort | uniq -c | sort -rn | head -50; }
+          ( sleep 100; sudo gdb -batch -p $(pgrep -x godot | head -1) -ex 'thread apply all bt 14' > shots/bt.txt 2>/dev/null ) &
+          [ -n "$ONE" ] || run --shot=menu menu || true
+          for m in ${ONE:-fields village city}; do run --shot=$m $m --map=$m || true; done
           find ~/.local/share/godot/app_userdata -name '*.png' -exec cp {} shots/ \;
           ls shots
       - uses: actions/upload-artifact@v4

@@ -44,7 +44,13 @@ static func scene(n: String) -> Node3D:
 	if not ResourceLoader.exists(p):
 		push_warning("нет модели " + n)
 		return Node3D.new()
-	return (load(p) as PackedScene).instantiate() as Node3D
+	if Game.autotest != "":
+		printerr("LAP load ", n, " ", Time.get_ticks_msec())
+	var ps := load(p) as PackedScene
+	var r := ps.instantiate() as Node3D
+	if Game.autotest != "":
+		printerr("LAP done ", n, " ", Time.get_ticks_msec())
+	return r
 
 ## Первая сетка модели для MultiMesh; материалы лежат на поверхностях.
 static func mesh(n: String) -> Mesh:
