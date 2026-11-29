@@ -22,6 +22,12 @@ var blocked: Array = []                # [Vector2, radius] куда не саж�
 var _n1 := FastNoiseLite.new()
 var _inst := {}                        # модель -> Array[Transform3D]
 
+var _t0 := 0
+func _lap(n: String) -> void:
+	if Game.autotest != "":
+		printerr("LAP ", n, " ", Time.get_ticks_msec() - _t0)
+		_t0 = Time.get_ticks_msec()
+
 func build(id: String, rain: float) -> void:
 	map_id = id
 	cfg = Game.MAPS[id]
@@ -31,19 +37,26 @@ func build(id: String, rain: float) -> void:
 	_n1.fractal_octaves = 4
 	_layout()
 	_make_height()
+	_lap("_make_height")
 	_make_mix()
+	_lap("_make_mix")
 	_make_terrain(rain)
+	_lap("_make_terrain")
 	home.y = h(home.x, home.z)
 	base.y = h(base.x, base.z)
 	_make_home()
 	_make_base()
+	_lap("_make_base")
 	match id:
 		"village": _make_village()
 		"city": _make_city()
 		_: _make_farm()
 	_make_poles()
+	_lap("_make_poles")
 	_make_trees()
+	_lap("_make_trees")
 	_flush()
+	_lap("_flush")
 
 # ---------- высоты ----------
 func h(x: float, z: float) -> float:

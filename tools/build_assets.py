@@ -316,7 +316,7 @@ def wreck2():
     a = co(o)
     z = a[:, 2]
     c = a[z > z.min() + .55 * np.ptp(z)][:, :2].mean(0)
-    cut(o, lambda v: math.hypot((v.x - c[0]) / 8.2, (v.y - c[1]) / 6.2) < 1 + .12 * noise.noise(v.co * .9))
+    cut(o, lambda v: math.hypot((v.x - c[0]) / 8.2, (v.y - c[1]) / 6.2) < 1 + .12 * noise.noise(Vector(v) * .9))
     decimate(o, 13000)
     place(o, 0, scale=.55, ground=8)
     export('wreck2', o, 1024)

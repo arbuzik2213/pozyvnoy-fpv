@@ -45,7 +45,7 @@ func _room() -> void:
 	e.background_color = Color(0.01, 0.01, 0.009)
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	e.ambient_light_color = Color(0.32, 0.34, 0.36)
-	e.ambient_light_energy = 0.22
+	e.ambient_light_energy = 0.5
 	e.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	e.tonemap_white = 1.6
 	we.environment = e
@@ -113,7 +113,7 @@ func _room() -> void:
 	lamp.position = Vector3(0.5, 2.0, -1.05)
 	lamp.light_color = Color(1.0, 0.80, 0.55)
 	lamp.omni_range = 5.5
-	lamp.light_energy = 1.5
+	lamp.light_energy = 2.1
 	lamp.shadow_enabled = true
 	add_child(lamp)
 	var cold := SpotLight3D.new()
@@ -337,7 +337,7 @@ func _launch() -> void:
 func _process(dt: float) -> void:
 	_t += dt
 	# лампа от генератора слегка плывёт
-	lamp.light_energy = 1.5 + sin(_t * 37.0) * 0.03 + (0.0 if sin(_t * 0.7) < 0.985 else -0.6)
+	lamp.light_energy = 2.1 + sin(_t * 37.0) * 0.03 + (0.0 if sin(_t * 0.7) < 0.985 else -0.6)
 	if not _busy:
 		cam.position = Vector3(-0.25, 1.5 + sin(_t * 0.9) * 0.006, 1.05)
 		cam.rotation_degrees = Vector3(-10 + sin(_t * 0.5) * 0.25, -2 + sin(_t * 0.31) * 0.5, 0)

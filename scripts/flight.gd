@@ -85,7 +85,9 @@ func _build() -> void:
 	if float(_w["rain"]) > 0.0:
 		fx.rain(cam, float(_w["rain"]))
 	visibility = {"clear": 1.0, "windy": 0.9, "rain": 0.65, "fog": 0.4, "dusk": 0.6}[Game.weather]
+	world._lap("pre")
 	_spawn_units()
+	world._lap("units")
 	_make_hud()
 	_spawn_drone()
 	_say(_brief())
@@ -614,12 +616,13 @@ func _finish(t: String, win: bool) -> void:
 
 # ---------- автотест для сборки ----------
 func _snap(n: String) -> void:
-	for i in 6:
+	var t0 := Time.get_ticks_msec()
+	for i in 2:
 		await get_tree().process_frame
 	await RenderingServer.frame_post_draw
 	DirAccess.make_dir_recursive_absolute("user://shots")
 	get_viewport().get_texture().get_image().save_png("user://shots/%s.png" % n)
-	print("SHOT ", n, " fps ", Engine.get_frames_per_second(), " tris ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME), " draws ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME))
+	printerr("SHOT ", n, " ms ", Time.get_ticks_msec() - t0, " fps ", Engine.get_frames_per_second(), " tris ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME), " draws ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME))
 
 func _look(p: Vector3, at: Vector3) -> void:
 	cam.global_position = p
@@ -662,5 +665,5 @@ func _autotest() -> void:
 		for step in [[Vector4(0, 0, 0, 0.36), 3.0], [Vector4(0, 0.8, 0, 0.55), 5.0], [Vector4(0.6, 0, 0.4, 0.4), 2.0]]:
 			sticks.out = step[0]
 			await get_tree().create_timer(step[1]).timeout
-			print("PHYS stick ", step[0], " pos ", drone.global_position, " v ", drone.linear_velocity.length(), " rate ", drone.angular_velocity.length(), " up ", drone.global_transform.basis.y.y, " V ", drone.cell_volts(), " A ", drone.amps, " alive ", drone.alive)
+			printerr("PHYS stick ", step[0], " pos ", drone.global_position, " v ", drone.linear_velocity.length(), " rate ", drone.angular_velocity.length(), " up ", drone.global_transform.basis.y.y, " V ", drone.cell_volts(), " A ", drone.amps, " alive ", drone.alive)
 	get_tree().quit()
