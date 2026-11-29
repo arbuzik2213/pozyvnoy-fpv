@@ -122,7 +122,7 @@ func _room() -> void:
 	rx.pick_file.connect(_pick)
 	_take(_prop("thermos", Vector3(-0.48, 0.765, -1.62), 0.4))
 	_take(_prop("fpv", Vector3(-0.68, 0.79, -1.3), 2.5, 1.15))
-	_hs = _prop("headset", Vector3(0.36, 0.765, -1.12), 2.7, 0.85)
+	_hs = _prop("headset", Vector3(0.30, 0.765, -1.10), 2.7, 0.85)
 	_take(_hs)
 	_take(_prop("crate2", Vector3(1.85, 0, -0.35), 1.45))
 	_take(_prop("crate2", Vector3(-1.95, 0, -1.2), 1.4))
@@ -504,7 +504,7 @@ func _pick_item(p: Vector2) -> void:
 		_hand.omni_range = 2.0
 		cam.add_child(_hand)
 		_hand.position = Vector3(0.25, 0.3, 0.1)
-	_hand.light_energy = 0.9
+	_hand.light_energy = 1.7
 	var t := create_tween().set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
 	t.tween_property(best["n"], "global_transform", _held_xf(), 0.55)
 	t.tween_callback(func() -> void:

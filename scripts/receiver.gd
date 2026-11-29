@@ -152,7 +152,7 @@ func hit(p: Vector2) -> bool:
 	var c := cam.unproject_position(to_global(Vector3(0, 0.13, 0)))
 	var e := cam.unproject_position(to_global(Vector3(W * 0.5, 0.13, 0)))
 	var r := c.distance_to(e)
-	return absf(p.x - c.x) < r * 1.15 and absf(p.y - c.y) < r * 0.9
+	return absf(p.x - c.x) < r * 1.02 and absf(p.y - c.y) < r * 0.66
 
 func press(p: Vector2) -> void:
 	_drag = ""
