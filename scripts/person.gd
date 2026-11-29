@@ -3,9 +3,12 @@ extends CharacterBody3D
 ## Человек: военный или мирный. Видит и слышит дрон, прячется, бежит, стреляет с упреждением.
 
 # скорость ног в самих анимациях: иначе подошвы скользят
-const WALK_V := 1.25
-const JOG_V := 3.3
+const WALK_V := 1.15
+const JOG_V := 4.0
 const RUN_V := 5.4
+const WALK_A := 0.82
+const JOG_A := 4.6
+const RUN_A := 5.05
 enum { IDLE, WALK, ALERT, SHOOT, FLEE, DEAD }
 
 var role := "soldier"
@@ -258,11 +261,11 @@ func _move(dt: float) -> void:
 	if state == SHOOT and _vel < 0.4:
 		_play("Aim")
 	elif _vel > (JOG_V + RUN_V) * 0.5:
-		_play("Sprint", _vel / RUN_V)
+		_play("Sprint", _vel / RUN_A)
 	elif _vel > (WALK_V + JOG_V) * 0.5:
-		_play("Jog", _vel / JOG_V)
+		_play("Jog", _vel / JOG_A)
 	elif _vel > 0.2:
-		_play("Walk", _vel / WALK_V)
+		_play("Walk", _vel / WALK_A)
 	elif state == ALERT:
 		_play("Crouch")
 	else:

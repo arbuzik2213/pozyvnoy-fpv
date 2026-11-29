@@ -479,7 +479,7 @@ func _credits() -> void:
 	var sc := ScrollContainer.new()
 	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	v.add_child(sc)
-	var l := Ui.label(FileAccess.get_file_as_string("res://ATTRIBUTION.txt"), 14, Ui.DIM)
+	var l := Ui.label(FileAccess.get_file_as_string("res://ATTRIBUTION.txt") + "\nМузыка радио:\n" + FileAccess.get_file_as_string("res://assets/music/credits.txt"), 14, Ui.DIM)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sc.add_child(l)
