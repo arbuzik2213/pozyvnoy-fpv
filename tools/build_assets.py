@@ -60,9 +60,25 @@ def tris(o):
     return sum(len(p.vertices) - 2 for p in o.data.polygons)
 
 
+def weld(o):
+    """Срастить вершины на швах развёртки, иначе упрощение рвёт сканы."""
+    import bmesh
+    bm = bmesh.new()
+    bm.from_mesh(o.data)
+    a = co(o)
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=float(np.ptp(a, axis=0).max()) * 1e-5)
+    bm.to_mesh(o.data)
+    bm.free()
+    if o.data.has_custom_normals:
+        pick(o)
+        bpy.ops.mesh.customdata_custom_splitnormals_clear()
+
+
 def decimate(o, n):
     t = tris(o)
     if t > n:
+        if t > n * 2 and not o.vertex_groups:
+            weld(o)
         pick(o)
         m = o.modifiers.new('d', 'DECIMATE')
         m.ratio = n / t
@@ -215,7 +231,8 @@ def t72():
     place(o, 0, size=9.5)
     a = co(o)
     H = a[:, 2].max()
-    cut(o, lambda v: not (v.z < .16 * H and abs(v.x) > 1.9))
+    cut(o, lambda v: not (v.z < .16 * H and (abs(v.x) > 1.9 or abs(v.y) > 3.6)))
+    print('## t72 size', np.ptp(co(o), axis=0))
     decimate(o, 18000)
     place(o, 0, size=9.5, ground=4)
     export('t72', o, 1024)
@@ -233,6 +250,13 @@ def kamaz():
             c = b.inputs['Base Color'].default_value
             if c[0] > .3 and c[0] > c[2] * 2:
                 b.inputs['Base Color'].default_value = (.10, .125, .07, 1)
+            elif min(c[:3]) > .5 or c[2] > c[0] * 1.25:
+                b.inputs['Base Color'].default_value = (.012, .016, .02, 1)
+                b.inputs['Roughness'].default_value = .12
+                b.inputs['Alpha'].default_value = 1
+                continue
+            else:
+                b.inputs['Base Color'].default_value = tuple(x * .3 for x in c[:3]) + (1,)
             b.inputs['Roughness'].default_value = .75
     # кунг
     bpy.ops.mesh.primitive_cube_add(size=1, location=(0, -1.35, 2.15), scale=(2.45, 4.7, 2.0))
@@ -685,8 +709,8 @@ def person(n, src, H, rigged, flip=False, gun=False, n_tri=7000):
 JOBS = [
     ('t72', t72), ('kamaz', kamaz), ('uaz', uaz), ('sandbags', sandbags), ('antenna', antenna), ('grass', grass),
     ('t80', lambda: simple('t80', 't80', 0, 9.6, n_tri=17000, camo=GREEN)),
-    ('btr70', lambda: simple('btr70', 'btr70', 0, 7.5, n_tri=13000, camo=GREEN)),
-    ('mtlb', lambda: simple('mtlb', 'mtlb', 0, 6.4, n_tri=13000, camo=SAND)),
+    ('btr70', lambda: simple('btr70', 'btr70', 90, 7.5, n_tri=13000, camo=GREEN)),
+    ('mtlb', lambda: simple('mtlb', 'mtlb', -90, 6.4, n_tri=13000, camo=SAND)),
     ('btr80', lambda: simple('btr80', 'btr80', 180, 7.6, n_tri=13000, px=256)),
     ('m777', lambda: simple('m777', 'm777', -90, 9.5, n_tri=9000, camo=SAND)),
     ('vaz', lambda: simple('vaz', 'vaz', 180, 4.1, n_tri=7000)),
@@ -716,7 +740,6 @@ JOBS = [
     ('birch_c', lambda: tree('birch_c', 'birch', ('birch-2',), 15)),
     ('pine_a', lambda: tree('pine_a', 'pines', ('Cylinder.001',), 15)),
     ('pine_b', lambda: tree('pine_b', 'pines', ('Cylinder.007',), 13)),
-    ('tree_a', lambda: leafy('tree_a', 'tree_small_02', None, 9, 1300, 3.8, 900)),
     ('shrub_a', lambda: shrub('shrub_a', 'shrub_01', 1.3, 900)),
     ('shrub_b', lambda: shrub('shrub_b', 'shrub_03', 1.0, 900)),
     ('sol_ua', lambda: person('sol_ua', 'sol_ua', 1.82, True, gun=True)),

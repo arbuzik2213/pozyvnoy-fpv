@@ -274,7 +274,7 @@ func put_solid(model: String, x: float, z: float, yaw := 0.0, sc := 1.0, shrink 
 
 func _flush() -> void:
 	# MultiMesh кусками по 256 м: отсечение и дальность видимости
-	var far := {"grass": 70.0, "shrub_a": 240.0, "shrub_b": 240.0, "birch_a": 620.0, "birch_b": 620.0, "birch_c": 620.0, "pine_b": 620.0, "tree_a": 620.0, "pine_a": 620.0, "crate": 200.0, "sandbags": 260.0, "tyre": 150.0}
+	var far := {"grass": 70.0, "shrub_a": 240.0, "shrub_b": 240.0, "birch_a": 620.0, "birch_b": 620.0, "birch_c": 620.0, "pine_b": 620.0, "pine_a": 620.0, "crate": 200.0, "sandbags": 260.0, "tyre": 150.0}
 	var q := [0.6, 1.0, 1.5][clampi(Game.quality, 0, 2)] as float
 	for k in _inst:
 		var mesh := Mats.mesh(k)
@@ -553,7 +553,7 @@ func _tree_ok(p: Vector2) -> bool:
 	return is_free(p) and dist_line(p, road) > 11.0 and (map_id == "fields" or dist_line(p, street) > 9.0)
 
 func _make_trees() -> void:
-	var kinds := ["birch_a", "birch_c", "tree_a", "birch_b", "pine_a"]
+	var kinds := ["birch_a", "birch_c", "birch_b", "birch_c", "pine_a"]
 	# посадки по межам полей: два ряда деревьев и кусты
 	for gx in range(-4, 5):
 		for seg in range(-34, 34):
