@@ -3,6 +3,11 @@ extends Node3D
 
 const RANGE := 2700.0
 const JAM_R := 300.0
+const TROOP_MAX := 22
+var _troops: Array[Person] = []
+var _road_t := 5.0
+var _edge_t := 0.0
+var _war := 3.0
 
 var world: World
 var fx: Fx
@@ -68,9 +73,10 @@ func _ready() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	world = World.new()
+	Mats.reset_season()
 	var th := Thread.new()
 	th.start(world.precalc)
-	var list := ["kamaz", "house_old", "house_scan", "house_wood", "ruin_small", "ruin_wall", "wreck2", "vaz", "lada", "covered_car", "uaz",
+	var list := ["kamaz", "ruin_small", "ruin_wall", "wreck2", "vaz", "lada", "covered_car", "uaz",
 		"t80", "t72", "btr70", "btr80", "mtlb", "m777", "sandbags", "crate", "generator", "antenna", "barrier", "tyre", "chicken", "grass",
 		"birch_a", "birch_b", "birch_c", "pine_a", "birch_a_far", "birch_b_far", "birch_c_far", "pine_a_far", "shrub_a", "shrub_b",
 		"pitbike", "moto", "atv", "pickup", "pickup_red", "bus", "civ_f", "civ_w", "civ_m", "sol_ua", "sol_ru", "rider_ua", "rider_ru"]
@@ -224,13 +230,16 @@ func _spawn_units() -> void:
 	# посты и пехота в окопах
 	for a in [[-330, 190], [300, 60], [-340, -300], [60, -690], [430, 340]]:
 		for i in 2:
-			_person("soldier", "sol_" + foe, Vector2(a[0] + 8 + i * 5.0, a[1] + 10.0), 8.0)
+			_person("soldier", "sol_" + foe, world.m2(a[0] + 8 + i * 5.0, a[1] + 10.0), 8.0)
 	# свои: позиция у точки взлёта и пост на дороге
 	var hp := Vector2(world.home.x, world.home.z)
 	for i in 6:
 		_person("ally", "sol_" + own, hp + Vector2.from_angle(i * 1.05) * r.randf_range(8, 22), 7.0)
 	for i in 4:
-		_person("ally", "sol_" + own, Vector2(-740 + i * 6.0, 395 + i * 3.0), 6.0)
+		_person("ally", "sol_" + own, world.m2(-740 + i * 6.0, 395 + i * 3.0), 6.0)
+	for a in [[-560, 300], [-600, -60]]:
+		for i in 2:
+			_person("ally", "sol_" + own, world.m2(a[0] + i * 5.0, a[1]), 7.0)
 	var op := [heavy[own][0], heavy[own][1], "pickup", "pitbike"]
 	for i in op.size():
 		var v := _veh(op[i], none, 0, 1, 0.0, own)
@@ -333,6 +342,7 @@ func _make_hud() -> void:
 	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
 	# кнопки столбиками в средней трети экрана: там OSD пустой
 	_btn("Меню", Vector2(12, 176), false, func() -> void: _finish("Вылет окончен", kills > 0))
+	_btn("Радио", Vector2(12, 360), false, _toggle_radio)
 	_btn("Рация", Vector2(12, 230), false, func() -> void: _radio.visible = not _radio.visible)
 	_take = _btn("Взлёт", Vector2(12, 176), true, func() -> void:
 		drone.takeoff()
@@ -370,6 +380,14 @@ func _make_hud() -> void:
 			f.call())
 		b.custom_minimum_size = Vector2(170, 44)
 		_radio.add_child(b)
+
+var _dialbox: Control
+func _toggle_radio() -> void:
+	if is_instance_valid(_dialbox):
+		_dialbox.queue_free()
+		return
+	_dialbox = Ui.radio_panel(func() -> void: _dialbox.queue_free())
+	_hud.add_child(_dialbox)
 
 func _btn(t: String, p: Vector2, right: bool, f: Callable) -> Button:
 	var b := Ui.button(t, f)
@@ -585,7 +603,9 @@ func _on_crash(hit: Object, speed: float, pos: Vector3) -> void:
 	_dead_cam = true
 	_rest = 2.6
 	var kind: String = _spec["kind"]
-	if kind == "strike" and (hit != null or speed > 3.0 or not drone.link_ok):
+	if drone.global_position.y < world.h(drone.global_position.x, drone.global_position.z) - 30.0:
+		pass
+	elif kind == "strike" and _edge_t <= 0.0 and (hit != null or speed > 3.0 or not drone.link_ok):
 		_explode(pos, float(_spec["power"]), hit, drone.linear_velocity.normalized() if speed > 1.0 else Vector3.DOWN)
 	else:
 		sound.one("shot", -8.0, 0.5)
@@ -701,19 +721,82 @@ func _perf(dt: float) -> void:
 		_fps.text = "%d FPS  CPU %.1f  PHYS %.1f  GPU %.1f  DRAW %d  TRI %dk  x%.2f" % [int(f), Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0,
 			RenderingServer.viewport_get_measured_render_time_gpu(rid), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), int(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME) / 1000.0), get_viewport().scaling_3d_scale]
 
-## Новые колонны выходят на дороги, пока идёт вылет.
-func _convoys(dt: float) -> void:
-	_conv -= dt
-	if _conv > 0.0:
-		return
-	_conv = 45.0
-	var alive := 0
-	for v in vehicles:
-		alive += int(v.enemy and not v.dead and v.path.size() > 1)
-	if alive < 26:
-		_column(randi() % world.roads.size(), randi() % 4, 4, true)
+func troops() -> int:
+	_troops = _troops.filter(func(p: Person) -> bool: return is_instance_valid(p) and p.state != Person.DEAD)
+	return _troops.size()
 
-func _column(road_i: int, kind: int, n: int, at_end: bool, start := 0) -> void:
+func bail_out(p: Vector3, away: Vector3) -> void:
+	var n := _person("soldier", "sol_" + Game.enemy(), Vector2(p.x, p.z), 8.0)
+	n.bail(Vector3(away.x, 0, away.z).normalized())
+	_troops.append(n)
+
+## Машина доехала до края карты и ушла из района.
+func gone(v: Vehicle) -> void:
+	vehicles.erase(v)
+	for c in v.convoy:
+		if is_instance_valid(c) and c != v:
+			c.convoy.erase(v)
+	v.queue_free()
+
+## Дороги всегда живые: каждые 30 секунд новая машина, время от времени целая колонна.
+func _convoys(dt: float) -> void:
+	_road_t -= dt
+	if _road_t <= 0.0:
+		_road_t = 30.0
+		var live := 0
+		for v in vehicles:
+			live += int(not v.dead and v.path.size() > 1)
+		if live < 42:
+			var rd: PackedVector2Array = world.roads[randi() % world.roads.size()]
+			var civ := randf() < 0.45
+			var end := randf() < 0.5
+			var kinds: Array = ["vaz", "lada", "kamaz_civ", "uaz_civ", "pickup_civ"] if civ else ["pickup", "uaz", "kamaz", "moto", "pitbike", "btr80", "atv", "mtlb"]
+			var v := _veh(kinds[randi() % kinds.size()], rd, rd.size() - 2 if end else 1, -1 if end else 1, 4.0 if end else 0.0, "civ" if civ else Game.enemy())
+			v.once = true
+			v.crew = 0 if civ else 2
+	_conv -= dt
+	if _conv <= 0.0:
+		_conv = 75.0
+		var alive := 0
+		for v in vehicles:
+			alive += int(v.enemy and not v.dead and v.path.size() > 1)
+		if alive < 24:
+			_column(randi() % world.roads.size(), randi() % 4, randi_range(4, 6), true, 0, true)
+	# старые подбитые машины далеко от дрона убираются с дороги
+	if _frame % 600 == 0:
+		for i in range(vehicles.size() - 1, -1, -1):
+			var v := vehicles[i]
+			if v.dead and v.path.size() > 1 and v.global_position.distance_to(drone.global_position) > 600.0:
+				gone(v)
+
+## Перестрелка на передовой: трассеры и разрывы между позициями.
+func _front_line(dt: float) -> void:
+	_war -= dt
+	if _war > 0.0:
+		return
+	_war = randf_range(0.25, 2.4)
+	var f := [world.m2(-330, 190), world.m2(-340, -300), world.m2(-560, 300), world.m2(-600, -60)]
+	var i := randi() % 2
+	var a: Vector2 = f[i] + Vector2(randfn(0, 8), randfn(0, 8))
+	var b: Vector2 = f[i + 2] + Vector2(randfn(0, 14), randfn(0, 14))
+	var mid := (a + b) * 0.5
+	if Vector2(drone.global_position.x, drone.global_position.z).distance_to(mid) > 650.0:
+		return
+	if randf() < 0.07:
+		fx.boom(world.on(b.x, b.y), 1.0)
+		sound.one("boom", -16.0, randf_range(0.7, 1.0))
+	else:
+		if randf() < 0.5:
+			var t := a
+			a = b
+			b = t
+		for k in randi_range(2, 5):
+			get_tree().create_timer(k * 0.11).timeout.connect(func() -> void:
+				fx.tracer(world.on(a.x, a.y, 1.4), world.on(b.x, b.y, randf_range(0.5, 4.0))))
+		sound.one("shot", -24.0, randf_range(0.8, 1.1))
+
+func _column(road_i: int, kind: int, n: int, at_end: bool, start := 0, once := false) -> void:
+	var group: Array = []
 	var foe := Game.enemy()
 	var sets := [["btr80", "t80", "t72", "mtlb", "kamaz", "pickup"], ["kamaz", "kamaz", "uaz", "btr70", "kamaz", "pickup"], ["pitbike", "pitbike", "moto", "atv", "pitbike", "moto"], ["t80", "mtlb", "m_", "btr70", "uaz", "kamaz"]]
 	var rd: PackedVector2Array = world.roads[road_i]
@@ -727,6 +810,11 @@ func _column(road_i: int, kind: int, n: int, at_end: bool, start := 0) -> void:
 		# в колонне держат одну скорость
 		v.info = v.info.duplicate()
 		v.info["speed"] = 12.0 if kind == 2 else 7.5
+		v.once = once
+		v.crew = 0 if v.info.has("rider") else [3, 4, 0, 3][kind]
+		group.append(v)
+	for v: Vehicle in group:
+		v.convoy = group
 
 func _process(dt: float) -> void:
 	if not _ready_done or ended or not is_instance_valid(drone):
@@ -734,6 +822,7 @@ func _process(dt: float) -> void:
 	_tick_all(dt)
 	_perf(dt)
 	_convoys(dt)
+	_front_line(dt)
 	if _dead_cam:
 		_rest -= dt
 		loss = lerpf(loss, 1.0, 1.0 - exp(-dt * 30.0))
@@ -752,9 +841,19 @@ func _process(dt: float) -> void:
 		_camera(dt)
 		if not drone.link_ok and drone.global_position.y - world.h(drone.global_position.x, drone.global_position.z) < 0.6 and drone.linear_velocity.length() < 1.0:
 			drone.die(null)
-		if absf(drone.global_position.x) > 1015.0 or absf(drone.global_position.z) > 1015.0:
-			loss = 1.0
+		var edge := maxf(absf(drone.global_position.x), absf(drone.global_position.z))
+		if edge > 1015.0:
+			loss = maxf(loss, 0.97)
 			drone.link_ok = false
+			_edge_t += dt
+			if _edge_t > 3.0:
+				_edge_t = 0.0
+				_say("Гнездо: борт ушёл за границу района.", ["lost"])
+				drone.die(null)
+		else:
+			_edge_t = 0.0
+			if edge > 890.0 and Vector2(drone.global_position.x, drone.global_position.z).distance_to(Vector2(world.home.x, world.home.z)) > 260.0:
+				_warn("edge")
 		if drone.battery_left() <= 0.0 and drone.armed and drone.linear_velocity.length() < 0.6 and drone.throttle_now() < 0.1:
 			drone.die(null)
 		if drone.battery_left() < 0.2:
@@ -802,6 +901,7 @@ func _hud_update() -> void:
 	elif not drone.armed: w = "DISARMED"
 	elif not drone.link_ok: w = "RX LOSS"
 	elif drone.cell_volts() < 3.3: w = "LAND NOW"
+	elif maxf(absf(p.x), absf(p.z)) > 900.0 and Vector2(to.x, to.z).length() > 260.0: w = "TURN BACK"
 	elif jam > 0.25: w = "JAMMING"
 	elif loss > 0.6: w = "LINK LOW"
 	elif drone.cell_volts() < 3.5: w = "LOW BATTERY"
@@ -866,6 +966,12 @@ func _autotest() -> void:
 	await _snap(id + "_base")
 	_look(c3.call(world.center + Vector2(-60, 70), 28.0), c3.call(world.center, 2.0))
 	await _snap(id + "_village")
+	var hs: Vector3 = c3.call(world.center + Vector2(18, 30), 6.0)
+	for k in world.houses:
+		hs = k
+		break
+	_look(hs + Vector3(12, 4.5, 15), hs + Vector3(0, 2.2, 0))
+	await _snap(id + "_house")
 	_look(c3.call(world.city + Vector2(-75, 85), 30.0), c3.call(world.city, 6.0))
 	await _snap(id + "_city")
 	if id == "clear":
@@ -942,6 +1048,26 @@ func _autotest() -> void:
 		if not drone.alive:
 			_spawn_drone()
 			drone.takeoff()
+		var lead: Vehicle = null
+		for v in vehicles:
+			if v.convoy.size() > 2 and v.convoy[0] == v and v.crew > 0 and not v.dead:
+				lead = v
+		var t0 := troops()
+		var grp := lead.convoy.duplicate()
+		lead.hurt(9.0)
+		var stopped := 0
+		for v: Vehicle in grp:
+			stopped += int(v.halted)
+		printerr("PHYS convoy ", grp.size(), " halted ", stopped, " troops ", troops() - t0)
+		var n0 := vehicles.size()
+		_road_t = 0.0
+		_convoys(0.1)
+		printerr("PHYS road spawn ", vehicles.size() - n0)
+		_look(lead.global_position + Vector3(16, 9, 16), lead.global_position)
+		_hud.visible = false
+		for q in 25:
+			await get_tree().process_frame
+		await _snap(id + "_convoy")
 		# бой: подрыв по врагу, проверка огня ботов
 		var foe := _near("kamaz")
 		_explode(foe.global_position + Vector3(0, 1, 0), 1.5, foe, Vector3.DOWN)

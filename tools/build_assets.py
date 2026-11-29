@@ -1071,6 +1071,17 @@ def person(n, src, H, rigged, flip=False, gun=False, n_tri=7000, rider=False):
             pb = arm.pose.bones[tb['Hips']]
             pb.location = loc
             pb.keyframe_insert('location', frame=f - f0 + 1)
+        if clip in ('Walk', 'Jog', 'Sprint'):
+            # скорость опорной стопы: сколько метров в секунду реально шагает анимация
+            bpy.context.view_layer.update()
+            ys, zs = [], []
+            for f_, Q, l_ in rec:
+                pose(f_ - f0 + 1)
+                v_ = at('LeftFoot')
+                ys.append(v_.y)
+                zs.append(v_.z)
+            sp = [(ys[i + 1] - ys[i]) / step * sc.render.fps for i in range(len(ys) - 1) if zs[i] < min(zs) + .05]
+            print('## gait', n, clip, round(float(np.median(sp)), 2) if sp else None)
         done[clip] = act
         arm.animation_data_clear()
         for pb in arm.pose.bones:

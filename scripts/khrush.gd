@@ -67,7 +67,7 @@ func _ready() -> void:
 		for f in _floors:
 			if (f + 1) * FL <= hh:
 				_box("seam", Vector3(e * (w * 0.5 + 0.005), f * FL, 0), Vector3(0.31, 0.06, DEPTH))
-	_box("slab", Vector3(0, -0.2, 0), Vector3(w + 0.4, 1.0, DEPTH + 0.4))
+	_box("slab", Vector3(0, -2.2, 0), Vector3(w + 0.4, 5.0, DEPTH + 0.4))
 	if _dmg > 0.3:
 		_rubble(x0 + (hole + 0.5) * BAY, hole_w * BAY)
 	_commit()

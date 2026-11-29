@@ -9,6 +9,8 @@ uniform sampler2D road_a : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D mixmap : filter_linear, repeat_disable;   // r дорога, g грязь, b пашня, a выгоревшее
 uniform float world_size = 2048.0;
 uniform float wet = 0.0;
+uniform float snow = 0.0;
+uniform float dry = 0.0;
 varying vec3 wp;
 
 float hash(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
@@ -44,6 +46,9 @@ void fragment() {
 	if (rm > 0.01) { col = mix(col, textureGrad(road_a, p * 0.2, gx * 0.2, gy * 0.2).rgb * (0.85 + 0.2 * n2), rm); }
 	float burn = smoothstep(0.3, 0.8, m.a + (n2 - 0.5) * 0.4);
 	col *= mix(1.0, 0.28, burn);
+	col = mix(col, dot(col, vec3(0.3, 0.55, 0.15)) * vec3(1.25, 1.05, 0.68), dry * (1.0 - rm) * 0.75);
+	float sn = snow * clamp(1.0 - rm * (0.55 + 0.45 * n2) - gm * 0.45 - burn * 0.8, 0.0, 1.0) * (0.82 + 0.18 * n1);
+	col = mix(col, vec3(0.80, 0.83, 0.88) * (0.90 + 0.12 * n2), sn);
 	float puddle = wet * smoothstep(0.62, 0.75, n2 * 0.6 + n1 * 0.4) * clamp(gm + rm, 0.0, 1.0);
 	col *= mix(1.0, 0.72, wet);
 	ALBEDO = mix(col, col * 0.5, puddle);

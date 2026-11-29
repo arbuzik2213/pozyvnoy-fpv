@@ -2,6 +2,10 @@ class_name Person
 extends CharacterBody3D
 ## Человек: военный или мирный. Видит и слышит дрон, прячется, бежит, стреляет с упреждением.
 
+# скорость ног в самих анимациях: иначе подошвы скользят
+const WALK_V := 1.25
+const JOG_V := 3.3
+const RUN_V := 5.4
 enum { IDLE, WALK, ALERT, SHOOT, FLEE, DEAD }
 
 var role := "soldier"
@@ -159,6 +163,14 @@ func _decide() -> void:
 	elif seen < 0.25:
 		_patrol()
 
+## Выскочил из машины: бегом в сторону от дороги, дальше занимает оборону.
+func bail(away: Vector3) -> void:
+	seen = 1.2
+	state = FLEE
+	goal = global_position + away * _rng.randf_range(14, 30) + Vector3(_rng.randf_range(-6, 6), 0, _rng.randf_range(-6, 6))
+	home_pos = goal
+	_vel = 3.0
+
 func radio(from: Vector3) -> void:
 	if state != DEAD and global_position.distance_to(from) < 130.0:
 		seen = maxf(seen, 0.7)
@@ -214,9 +226,9 @@ func _cover(p: Vector3) -> Vector3:
 func _move(dt: float) -> void:
 	var want := 0.0
 	match state:
-		WALK: want = 1.35
-		ALERT: want = 4.2
-		FLEE: want = 5.6
+		WALK: want = WALK_V
+		ALERT: want = JOG_V
+		FLEE: want = RUN_V
 	var to := goal - global_position
 	to.y = 0
 	if to.length() < 0.8:
@@ -229,7 +241,10 @@ func _move(dt: float) -> void:
 	_vel = move_toward(_vel, want, dt * (9.0 if want > _vel else 12.0))
 	if _vel > 0.05 and to.length() > 0.05:
 		var dir := to.normalized()
-		_face(dir, dt * 7.0)
+		var turn := absf(angle_difference(rotation.y, atan2(-dir.x, -dir.z)))
+		_face(dir, dt * 6.0)
+		if turn > 1.2:
+			_vel = minf(_vel, 1.0)
 		var f := -global_transform.basis.z
 		var clear := true
 		if near:
@@ -240,14 +255,14 @@ func _move(dt: float) -> void:
 		else:
 			goal = global_position + f.rotated(Vector3.UP, 1.4 if _rng.randf() < 0.5 else -1.4) * 6.0
 		global_position.y = world.h(global_position.x, global_position.z)
-	if state == SHOOT:
+	if state == SHOOT and _vel < 0.4:
 		_play("Aim")
-	elif _vel > 4.6:
-		_play("Sprint", _vel / 5.6)
-	elif _vel > 2.2:
-		_play("Jog", _vel / 4.0)
+	elif _vel > (JOG_V + RUN_V) * 0.5:
+		_play("Sprint", _vel / RUN_V)
+	elif _vel > (WALK_V + JOG_V) * 0.5:
+		_play("Jog", _vel / JOG_V)
 	elif _vel > 0.2:
-		_play("Walk", _vel / 1.25)
+		_play("Walk", _vel / WALK_V)
 	elif state == ALERT:
 		_play("Crouch")
 	else:

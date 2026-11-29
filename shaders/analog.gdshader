@@ -47,19 +47,22 @@ void fragment() {
 	}
 	vec2 px = vec2(1.0 / 720.0, 0.0) * an;
 	vec2 s = vec2((qb.x - 0.5) * fw + 0.5, qb.y);
-	float ca = 0.6 + bad * 4.0;
+	float ca = 0.35 + bad * 4.0;
 	vec3 col = vec3(texture(screen, s + px * ca).r, texture(screen, s).g, texture(screen, s - px * ca).b);
 	if (an > 0.5) {
 		vec3 bl = (texture(screen, s - px * 1.6).rgb + texture(screen, s + px * 1.6).rgb) * 0.5;
 		float y0 = dot(col, vec3(0.3, 0.59, 0.11));
 		float yb = dot(bl, vec3(0.3, 0.59, 0.11));
-		col = mix(col, bl, 0.35) + (y0 - yb) * 0.8;
+		col = mix(col, bl, 0.12 + bad * 0.3) + (y0 - yb) * 0.55;
 		col = mix(vec3(yb), col, 1.1);
-		col = (col - 0.5) * 1.07 + 0.5;
+		col = (col - 0.5) * 1.12 + 0.49;
+		// холодные тени, тёплый свет: матрица FPV-камеры
+		col *= mix(vec3(0.95, 0.99, 1.06), vec3(1.05, 1.01, 0.95), smoothstep(0.15, 0.8, yb));
+		col = mix(col, vec3(1.0), smoothstep(0.82, 1.15, yb) * 0.35);
 	}
 	float n = h2(vec2(floor(q.x * 480.0) + tick * 7.0, line + tick * 13.0));
 	float ns = h2(vec2(floor(q.x * 150.0) + tick, line * 1.7 + tick * 5.0));
-	col += (n - 0.5) * (0.035 + bad * 0.22) * an;
+	col += (n - 0.5) * (0.018 + bad * 0.24) * an;
 	// цветная каша
 	float mush = smoothstep(0.25, 0.95, bad) * zone * an;
 	float m = step(1.0 - mush * 0.8, h2(vec2(floor(q.x * 24.0 + line * 0.11), floor(line / 3.0) + tick)));
@@ -71,7 +74,7 @@ void fragment() {
 	// РЭБ: бегущие косые полосы
 	float js = step(0.72, fract(q.y * 9.0 + q.x * 1.4 - t * 3.1));
 	col = mix(col, vec3(dot(col, vec3(0.33))) + js * 0.4, jam * 0.55 * an);
-	col *= 1.0 - an * 0.05 * step(0.5, fract(q.y * 288.0));
+	col *= 1.0 - an * 0.018 * step(0.5, fract(q.y * 288.0));
 	col *= 1.0 - r2 * 0.75 * an;
 	// цифра разведчика: замирание блоками
 	if (recon > 0.5 && bad > 0.45) {

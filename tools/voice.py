@@ -6,7 +6,7 @@ L = {
  'no_target': 'Гнездо Птице. Целей не вижу.', 'target': 'Птица, цель.', 'jam': 'Рэб работает.', 'jam_none': 'Рэб поблизости нет.', 'arty_ok': 'Принял. Арта работает, двенадцать секунд.',
  'arty_none': 'У арты пусто.', 'no_mark': 'Нет меток. Нужен разведчик.', 'mark': 'Есть метка.', 'mark_civ': 'Это гражданские, отставить.', 'mark_ally': 'Это свои, отставить.', 'mark_empty': 'В перекрестии пусто.',
  'killed': 'Поражён!', 'good': 'Красиво зашёл.', 'low': 'Птица, батарея садится.', 'link': 'Теряю тебя, связь слабая. Набери высоту.', 'lost': 'Борт потерян.', 'home': 'Принял, возвращаемся.',
- 'out': 'Бортов больше нет. Конец связи.', 'shot_at': 'По тебе работают, уходи!', 'az': 'азимут', 'dist': 'дальность', 'm': 'метров',
+ 'edge': 'Граница района. Разворачивайся.', 'out': 'Бортов больше нет. Конец связи.', 'shot_at': 'По тебе работают, уходи!', 'az': 'азимут', 'dist': 'дальность', 'm': 'метров',
  'v_tank': 'танк', 'v_apc': 'бронетранспортёр', 'v_mtlb': 'эмтээлбэ', 'v_gun': 'гаубица', 'v_car': 'машина', 'v_bike': 'мотоцикл', 'v_jam': 'рэб',
  'n0': 'ноль', 'n1': 'один', 'n2': 'два', 'n3': 'три', 'n4': 'четыре', 'n5': 'пять', 'n6': 'шесть', 'n7': 'семь', 'n8': 'восемь', 'n9': 'девять',
  'h1': 'сто', 'h2': 'двести', 'h3': 'триста', 'h4': 'четыреста', 'h5': 'пятьсот', 'h6': 'шестьсот', 'h7': 'семьсот', 'h8': 'восемьсот', 'h9': 'девятьсот', 'k1': 'тысяча', 'k2': 'две тысячи', 'near': 'рядом',
@@ -19,6 +19,8 @@ F = 'highpass=f=380,highpass=f=380,lowpass=f=2900,acompressor=threshold=0.06:rat
 bad = 0
 for voice, T in (('ru_RU-dmitri-medium', L), ('ru_RU-denis-medium', D)):
     for k, t in T.items():
+        if os.path.exists(f'assets/voice/{k}.ogg'):
+            continue
         subprocess.run([sys.executable, '-m', 'piper', '-m', voice, '--data-dir', 'vo', '-f', f'/tmp/{k}.wav', '--', t], check=True)
         r = subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', f'/tmp/{k}.wav', '-filter_complex',
             f'[0]silenceremove=start_periods=1:start_threshold=-45dB,{F}[a];anoisesrc=a=0.022:c=pink:r=22050,highpass=f=500,lowpass=f=3500[n];[a][n]amix=duration=first:normalize=0', '-ac', '1', '-ar', '22050', '-c:a', 'libvorbis', '-q:a', '2', f'assets/voice/{k}.ogg'])

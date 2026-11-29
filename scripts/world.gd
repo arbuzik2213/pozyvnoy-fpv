@@ -7,7 +7,8 @@ const N := 256            # клеток рельефа на сторону
 const CELL := SIZE / N
 const CHUNK := 32
 
-var cfg := {"seed": 23, "relief": 18.0}
+var cfg: Dictionary = Game.MAPS["delta"]
+var home0 := Vector3(-820, 0, 780)
 var rng := RandomNumberGenerator.new()
 var height := PackedFloat32Array()
 var mix_img: Image
@@ -32,7 +33,20 @@ func _lap(n: String) -> void:
 		printerr("LAP ", n, " ", Time.get_ticks_msec() - _t0)
 		_t0 = Time.get_ticks_msec()
 
+## Точка базового плана в координатах этой карты (зеркало).
+func m2(x: float, z: float) -> Vector2:
+	return Vector2(x * float(cfg["fx"]), z * float(cfg["fz"]))
+
+func _mir(v: Vector2) -> Vector2:
+	return m2(v.x, v.y)
+
 func prepare() -> void:
+	cfg = Game.MAPS[Game.map]
+	home = Vector3(home0.x * float(cfg["fx"]), 0, home0.z * float(cfg["fz"]))
+	for i in bases.size():
+		bases[i] = Vector3(bases[i].x * float(cfg["fx"]), 0, bases[i].z * float(cfg["fz"]))
+	center = _mir(center)
+	city = _mir(city)
 	rng.seed = int(cfg["seed"])
 	_n1.seed = int(cfg["seed"])
 	_n1.frequency = 0.0016
@@ -90,7 +104,10 @@ func on(x: float, z: float, up := 0.0) -> Vector3:
 func normal(x: float, z: float) -> Vector3:
 	return Vector3(h(x - 2, z) - h(x + 2, z), 4.0, h(x, z - 2) - h(x, z + 2)).normalized()
 
-func _curve(r: Array[Vector2]) -> PackedVector2Array:
+func _curve(src: Array[Vector2]) -> PackedVector2Array:
+	var r: Array[Vector2] = []
+	for v in src:
+		r.append(_mir(v))
 	var c := Curve2D.new()
 	for i in r.size():
 		var t := (r[mini(i + 1, r.size() - 1)] - r[maxi(i - 1, 0)]) * 0.18
@@ -98,11 +115,11 @@ func _curve(r: Array[Vector2]) -> PackedVector2Array:
 	return c.tessellate_even_length(5, 12.0)
 
 func _layout() -> void:
-	road = _curve([Vector2(-985, 410), Vector2(-760, 380), Vector2(-420, 250), Vector2(-120, 150), center, Vector2(360, -60), Vector2(480, -260), Vector2(660, -390), Vector2(985, -560)] as Array[Vector2])
+	road = _curve([Vector2(-985, 410), Vector2(-760, 380), Vector2(-420, 250), Vector2(-120, 150), _mir(center), Vector2(360, -60), Vector2(480, -260), Vector2(660, -390), Vector2(985, -560)] as Array[Vector2])
 	roads = [road,
-		_curve([center, Vector2(-60, -110), Vector2(-260, -260), city, Vector2(-640, -640), Vector2(-985, -760)] as Array[Vector2]),
-		_curve([center, Vector2(330, 260), Vector2(520, 430), Vector2(780, 520), Vector2(985, 640)] as Array[Vector2]),
-		_curve([city, Vector2(-200, -560), Vector2(-20, -660), Vector2(260, -720), Vector2(480, -700), Vector2(660, -390)] as Array[Vector2])]
+		_curve([_mir(center), Vector2(-60, -110), Vector2(-260, -260), _mir(city), Vector2(-640, -640), Vector2(-985, -760)] as Array[Vector2]),
+		_curve([_mir(center), Vector2(330, 260), Vector2(520, 430), Vector2(780, 520), Vector2(985, 640)] as Array[Vector2]),
+		_curve([_mir(city), Vector2(-200, -560), Vector2(-20, -660), Vector2(260, -720), Vector2(480, -700), Vector2(660, -390)] as Array[Vector2])]
 	var dir := Vector2(0.45, 0.89).normalized()
 	street = PackedVector2Array([center - dir * 260.0, center, center + dir * 260.0])
 	var cd := Vector2(0.8, -0.6)
@@ -166,10 +183,10 @@ func _make_mix() -> void:
 		_paint_line(r, 4.0, 0)
 	_paint_line(street, 3.2, 0)
 	_paint_line(city_street, 3.6, 0)
-	_paint_line(PackedVector2Array([Vector2(base.x, base.z), Vector2(660, -390)]), 3.0, 1)
-	_paint_line(PackedVector2Array([Vector2(650, 600), Vector2(780, 520)]), 3.0, 1)
-	_paint_line(PackedVector2Array([Vector2(60, -780), Vector2(20, -665)]), 3.0, 1)
-	_paint_line(PackedVector2Array([Vector2(home.x, home.z), Vector2(-760, 380)]), 3.0, 1)
+	_paint_line(PackedVector2Array([Vector2(bases[0].x, bases[0].z), m2(660, -390)]), 3.0, 1)
+	_paint_line(PackedVector2Array([m2(650, 600), m2(780, 520)]), 3.0, 1)
+	_paint_line(PackedVector2Array([m2(60, -780), m2(20, -665)]), 3.0, 1)
+	_paint_line(PackedVector2Array([Vector2(home.x, home.z), m2(-760, 380)]), 3.0, 1)
 	# воронки
 	for i in 420:
 		var p := Vector2(rng.randf_range(-900, 900), rng.randf_range(-900, 900))
@@ -211,6 +228,8 @@ func _make_terrain(rain: float) -> void:
 	m.set_shader_parameter("mixmap", ImageTexture.create_from_image(mix_img))
 	m.set_shader_parameter("world_size", SIZE)
 	m.set_shader_parameter("wet", rain)
+	m.set_shader_parameter("snow", float(cfg["snow"]))
+	m.set_shader_parameter("dry", float(cfg["dry"]))
 	var w := N + 1
 	var chunks := int(float(N) / CHUNK)
 	for cz in chunks:
@@ -310,7 +329,7 @@ func put(model: String, x: float, z: float, yaw := 0.0, sc := 1.0, sink := 0.0, 
 		b = Basis(Quaternion(Vector3.UP, n)) * b
 	if not _inst.has(model):
 		_inst[model] = []
-	_inst[model].append(Transform3D(b.scaled(Vector3.ONE * sc), on(x, z, -sink)))
+	_inst[model].append(Transform3D(b.scaled(Vector3.ONE * sc), Vector3(x, minf(h(x, z), minf(minf(h(x + 0.8, z), h(x - 0.8, z)), minf(h(x, z + 0.8), h(x, z - 0.8)))) - sink, z)))
 
 func block(x: float, z: float, r: float) -> void:
 	blocked.append([Vector2(x, z), r])
@@ -355,23 +374,61 @@ func solid(pos: Vector3, size: Vector3, yaw := 0.0) -> void:
 	b.rotation.y = yaw
 	add_child(b)
 
+## Самая низкая точка под прямоугольником: по ней ставим, чтобы ничего не висело.
+func low(x: float, z: float, hx: float, hz: float, yaw: float) -> float:
+	var b := Basis(Vector3.UP, yaw)
+	var y := h(x, z)
+	for q in [Vector3(hx, 0, hz), Vector3(-hx, 0, hz), Vector3(hx, 0, -hz), Vector3(-hx, 0, -hz), Vector3(hx, 0, 0), Vector3(-hx, 0, 0), Vector3(0, 0, hz), Vector3(0, 0, -hz)]:
+		var p: Vector3 = b * q
+		y = minf(y, h(x + p.x, z + p.z))
+	return y
+
+const HOUSES := ["house_old", "house_scan", "house_wood"]
+var _hi := 0
+var houses: Array[Vector3] = []
 func put_solid(model: String, x: float, z: float, yaw := 0.0, sc := 1.0, shrink := 0.85) -> void:
-	put(model, x, z, yaw, sc)
+	if model in HOUSES:
+		# сельские дома: двенадцать своих детальных вариантов
+		_hi += 1
+		model = "khata_%d" % ((_hi * 5 + rng.randi() % 3) % 12)
+		Mats.house(model)
+		shrink = 0.95
 	var a := Mats.aabb(model)
 	var s := a.size * sc * Vector3(shrink, 1.0, shrink)
-	solid(on(x, z) + Basis(Vector3.UP, yaw) * (a.get_center() * sc), s, yaw)
-	block(x, z, maxf(s.x, s.z) * 0.75)
+	var hx := s.x * 0.5
+	var hz := s.z * 0.5
+	if model.begins_with("khata"):
+		for q in [0.0, 0.5, 1.0]:
+			var c := Basis(Vector3.UP, yaw) * Vector3(lerpf(-hx, hx, q), 0, hz)
+			if on_road(Vector2(x + c.x, z + c.z)) or on_road(Vector2(x - c.x, z - c.z)):
+				return
+		if not is_free(Vector2(x, z)):
+			return
+	var y := low(x, z, hx, hz, yaw)
+	var top := h(x, z)
+	# на склоне дом стоит на цоколе, вещи тонут до нижнего края
+	var pos := Vector3(x, (maxf(y, top - 1.6) if model.begins_with("khata") else y - 0.06), z)
+	if not _inst.has(model):
+		_inst[model] = []
+	_inst[model].append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * sc), pos))
+	if model.begins_with("khata"):
+		houses.append(pos)
+	solid(pos + Basis(Vector3.UP, yaw) * (a.get_center() * sc), s, yaw)
+	block(x, z, maxf(s.x, s.z) * 0.6)
 
 func _flush() -> void:
 	var q := clampi(Game.quality, 0, 2)
 	var tree_d: float = [55.0, 85.0, 130.0][q]
-	var far := {"grass": [22.0, 34.0, 55.0][q], "shrub_a": [40.0, 60.0, 95.0][q], "shrub_b": [40.0, 60.0, 95.0][q], "crate": 120.0, "sandbags": [140.0, 190.0, 260.0][q], "tyre": 90.0, "generator": 90.0, "barrier": 220.0, "jerrycan": 60.0}
+	var far := {"grass": [22.0, 34.0, 55.0][q], "shrub_a": [40.0, 60.0, 95.0][q], "shrub_b": [40.0, 60.0, 95.0][q], "crate": 120.0, "sandbags": [140.0, 190.0, 260.0][q], "tyre": 90.0, "generator": 90.0, "bus": 420.0, "barrier": 220.0, "jerrycan": 60.0}
 	for k in _inst:
 		var mesh := Mats.mesh(k)
 		if mesh == null:
 			continue
 		var is_tree := ResourceLoader.exists("res://assets/models/%s_far.glb" % k)
 		var cs := 48.0 if k == "grass" else 64.0 if far.has(k) else 96.0 if is_tree else 192.0
+		if k.begins_with("khata"):
+			_cells(k, mesh, 256.0, [520.0, 800.0, 1100.0][q], q > 0)
+			continue
 		var end: float = tree_d + cs * 0.72 if is_tree else far.get(k, 900.0) + cs * 0.72
 		_cells(k, mesh, cs, end, not (k == "grass" or k.begins_with("shrub") or (is_tree and q < 2)))
 		if is_tree:
@@ -522,7 +579,7 @@ func _camp() -> void:
 		var yaw := -a
 		var pm := PrismMesh.new()
 		pm.size = Vector3(5.2, 2.0, 8.0)
-		var o := on(p.x, p.y)
+		var o := Vector3(p.x, low(p.x, p.y, 2.6, 4.0, yaw), p.y)
 		stat(pm, cloth, Transform3D(Basis(Vector3.UP, yaw), o + Vector3(0, 2.5, 0)))
 		_part(o + Vector3(0, 0.75, 0), Vector3(5.0, 1.5, 7.8), cloth, yaw)
 		_part(o + Basis(Vector3.UP, yaw) * Vector3(0, 0.9, 3.92), Vector3(1.4, 1.7, 0.05), Mats.flat(Color(0.02, 0.02, 0.02)), yaw)
@@ -558,7 +615,7 @@ func _camp() -> void:
 		var p := b + Vector2.from_angle(a) * 15.0
 		_part(on(p.x, p.y, 0.7), Vector3(3.6, 1.5, 1.2), sand, -a + PI * 0.5)
 	# штаб: бетонная коробка
-	_part(on(b.x, b.y, 1.5), Vector3(9.0, 3.0, 6.5), conc)
+	_part(on(b.x, b.y, 0.5), Vector3(9.0, 5.0, 6.5), conc)
 	_part(on(b.x, b.y, 3.1), Vector3(9.8, 0.3, 7.2), conc)
 	_part(on(b.x, b.y + 3.27, 1.1), Vector3(1.3, 2.2, 0.05), Mats.flat(Color(0.03, 0.03, 0.03)))
 	for x in [-3.0, 3.0]:
@@ -694,12 +751,13 @@ func _trench(a: Vector2, b: Vector2) -> void:
 func _make_farm() -> void:
 	for a in [[-120, 330], [420, 130], [-680, 60], [300, -420], [-100, -350], [820, 80], [-600, -120], [120, 480], [-560, 480], [-250, 620], [800, -260], [-160, -880], [520, 250], [-900, 80]]:
 		for i in 7:
-			var p := Vector2(a[0], a[1]) + Vector2.from_angle(i * 2.2) * (16.0 + i * 6.5)
+			var p := m2(a[0], a[1]) + Vector2.from_angle(i * 2.2) * (16.0 + i * 6.5)
 			if not on_road(p):
 				put_solid(["house_old", "house_scan", "house_wood", "house_wood"][(i + int(absf(a[0]))) % 4], p.x, p.y, i * 1.4)
 				if i % 2 == 0:
 					_fence(p + Vector2(-9, 8), p + Vector2(9, 8))
-		put("crate", a[0] + 6.0, a[1] + 4.0, 0.7)
+		var fp := m2(a[0], a[1])
+		put("crate", fp.x + 6.0, fp.y + 4.0, 0.7)
 	for r in roads:
 		for i in range(12, r.size() - 12, 9):
 			if rng.randf() < 0.45:
@@ -709,9 +767,10 @@ func _make_farm() -> void:
 			if not on_road(p) and is_free(p) and p.distance_to(Vector2(home.x, home.z)) > 120.0:
 				put_solid(["house_wood", "house_old", "house_scan", "ruin_small"][rng.randi() % 4], p.x, p.y, -nrm.angle() + PI * 0.5)
 	for a in [[410, 350, 0.6], [-200, 265, 2.1], [330, -150, 1.2], [-260, -330, 0.3], [560, -330, 2.6], [-520, 300, 1.0]]:
-		put_solid("wreck2", a[0], a[1], a[2], 1.0, 0.45)
+		var wp := m2(a[0], a[1])
+		put_solid("wreck2", wp.x, wp.y, a[2], 1.0, 0.45)
 	for a in [[-330, 190], [300, 60], [-340, -300], [60, -690]]:
-		_trench(Vector2(a[0], a[1]), Vector2(a[0] + 70.0, a[1] + 45.0))
+		_trench(m2(a[0], a[1]), m2(a[0] + 70.0, a[1] + 45.0))
 
 func _make_village() -> void:
 	var d := (street[1] - street[0]).normalized()
@@ -753,7 +812,7 @@ func _make_city() -> void:
 	var d := (city_street[1] - city_street[0]).normalized()
 	var s := d.orthogonal()
 	for i in range(-3, 4):
-		for k: float in [-3.0, -2.0, -1.0, 1.0, 2.0, 3.0]:
+		for k: float in [[-2.0, -1.0, 1.0, 2.0], [-3.0, -2.0, -1.0, 1.0, 2.0, 3.0], [-4.0, -3.0, -2.0, -1.0, 1.0, 2.0, 3.0, 4.0]][int(cfg["rows"]) - 2]:
 			var p := city + d * (i * 72.0) + s * k * 46.0
 			var turn := (i + int(k)) % 3 == 0
 			var ok := not on_road(p)
@@ -763,7 +822,7 @@ func _make_city() -> void:
 				continue
 			var b := Khrush.new()
 			b.setup(rng.randi(), rng.randi_range(4, 6), rng.randf_range(0.15, 0.95))
-			b.position = on(p.x, p.y, -0.3)
+			b.position = Vector3(p.x, low(p.x, p.y, 25.0, 6.5, -d.angle() + (PI * 0.5 if turn else 0.0)) - 0.1, p.y)
 			b.rotation.y = -d.angle() + (PI * 0.5 if turn else 0.0)
 			add_child(b)
 			block(p.x, p.y, 30)
@@ -851,14 +910,14 @@ func _make_trees() -> void:
 					if absf(b.x) < 985 and absf(b.y) < 985 and _tree_ok(b):
 						put("shrub_a" if rng.randf() < 0.6 else "shrub_b", b.x, b.y, rng.randf() * TAU, rng.randf_range(0.8, 1.7), 0.1)
 	# рощи
-	for g in 12:
+	for g in int(cfg["groves"]):
 		var c := Vector2(rng.randf_range(-850, 850), rng.randf_range(-850, 850))
 		if c.distance_to(center) < 300.0 or c.distance_to(city) < 300.0 or bases.any(func(bb: Vector3) -> bool: return c.distance_to(Vector2(bb.x, bb.z)) < 220.0) or c.distance_to(Vector2(home.x, home.z)) < 110.0:
 			continue
 		for i in 80:
 			var p := c + Vector2(rng.randfn(0, 48), rng.randfn(0, 48))
 			if absf(p.x) < 985 and absf(p.y) < 985 and _tree_ok(p):
-				_tree("pine_a" if g % 2 == 0 else kinds[rng.randi() % 4], p)
+				_tree("pine_a" if rng.randf() < float(cfg["pines"]) else kinds[rng.randi() % 4], p)
 	for i in 240:
 		var p: Vector2 = [center, city][i % 2] + Vector2(rng.randfn(0, 140), rng.randfn(0, 140))
 		if _tree_ok(p):
@@ -870,7 +929,7 @@ func _make_trees() -> void:
 			put(["shrub_a", "shrub_b"][i % 2], p.x, p.y, rng.randf() * TAU, rng.randf_range(0.5, 1.3), 0.1)
 	# трава возле важных мест
 	for i in [2500, 6000, 12000][clampi(Game.quality, 0, 2)]:
-		var c: Vector2 = [Vector2(home.x, home.z), Vector2(bases[0].x, bases[0].z), center, Vector2(bases[1].x, bases[1].z), city, Vector2(bases[2].x, bases[2].z), Vector2(-420, 250)][i % 7]
+		var c: Vector2 = [Vector2(home.x, home.z), Vector2(bases[0].x, bases[0].z), center, Vector2(bases[1].x, bases[1].z), city, Vector2(bases[2].x, bases[2].z), m2(-420, 250)][i % 7]
 		var p := c + Vector2(rng.randfn(0, 75), rng.randfn(0, 75))
 		if absf(p.x) < 985 and absf(p.y) < 985 and not on_road(p):
 			put("grass", p.x, p.y, rng.randf() * TAU, rng.randf_range(0.9, 2.4), 0.02)

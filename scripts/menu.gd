@@ -95,6 +95,7 @@ func _room() -> void:
 	# карта на стене
 	var mm := StandardMaterial3D.new()
 	mm.roughness = 1.0
+	_paper_m = mm
 	mm.albedo_texture = _cached("paper", Color(0.80, 0.77, 0.66), Color(0.62, 0.47, 0.32), Color(0.35, 0.2, 0.15), Color(0.5, 0.6, 0.42), Color(0.7, 0.1, 0.08))
 	for a in [[Vector3(-0.95, 1.5, -1.94), Vector2(0.95, 0.68), -0.02], [Vector3(1.0, 1.55, -1.94), Vector2(0.62, 0.45), 0.03]]:
 		var mp := MeshInstance3D.new()
@@ -173,6 +174,7 @@ func _laptop(p: Vector3) -> void:
 	scr.mesh = q
 	var sm := StandardMaterial3D.new()
 	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_scr_m = sm
 	sm.albedo_texture = _cached("screen", Color(0.035, 0.06, 0.055), Color(0.07, 0.15, 0.12), Color(0.62, 0.58, 0.40), Color(0.06, 0.20, 0.10), Color(0.95, 0.22, 0.15))
 	scr.material_override = sm
 	scr.position = Vector3(0, 0.162, 0.0155)
@@ -186,6 +188,7 @@ func _laptop(p: Vector3) -> void:
 
 static var _charts := {}
 func _cached(id: String, bg: Color, iso: Color, road: Color, wood: Color, foe: Color) -> ImageTexture:
+	id += Game.map
 	if not _charts.has(id):
 		_charts[id] = _chart(bg, iso, road, wood, foe)
 	return _charts[id]
@@ -194,10 +197,10 @@ func _cached(id: String, bg: Color, iso: Color, road: Color, wood: Color, foe: C
 func _chart(bg: Color, iso: Color, road: Color, wood: Color, foe: Color) -> ImageTexture:
 	var w := World.new()
 	w.prepare()
-	var W := 288
-	var H := 190
+	var W := 216
+	var H := 142
 	var im := Image.create(W, H, false, Image.FORMAT_RGB8)
-	var k := 9.2
+	var k := 12.3
 	for y in H:
 		for x in W:
 			var p := Vector2(x - W * 0.5, y - H * 0.5) * k
@@ -261,7 +264,7 @@ func _make_ui() -> void:
 	ui.add_child(_info)
 	var right := HBoxContainer.new()
 	right.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	right.offset_left = -480
+	right.offset_left = -600
 	right.offset_right = -24
 	right.offset_top = 14
 	right.offset_bottom = 60
@@ -274,6 +277,7 @@ func _make_ui() -> void:
 		Game.drone = "fpv7"
 		Game.weather = "clear"
 		_launch()))
+	right.add_child(Ui.button("Радио", _radio))
 	right.add_child(Ui.button("Настройки", _options))
 	right.add_child(Ui.button("Авторы", _credits))
 	var row := HBoxContainer.new()
@@ -286,6 +290,7 @@ func _make_ui() -> void:
 	row.offset_bottom = -22
 	row.add_theme_constant_override("separation", 10)
 	ui.add_child(row)
+	_card(row, "map", "КАРТА")
 	_card(row, "side", "СТОРОНА")
 	_card(row, "brig", "БРИГАДА")
 	_card(row, "drone", "ДРОН")
@@ -340,6 +345,9 @@ func _card(row: HBoxContainer, id: String, title: String) -> void:
 
 func _turn(id: String, d: int) -> void:
 	match id:
+		"map":
+			Game.map = _step(Game.MAPS.keys(), Game.map, d)
+			_recolor()
 		"side":
 			Game.side = "ru" if Game.side == "ua" else "ua"
 			Game.brigade = 0
@@ -356,7 +364,7 @@ func _refresh() -> void:
 	var dr: Dictionary = Game.DRONES[Game.drone]
 	var w: Dictionary = Game.WEATHER[Game.weather]
 	var band: String = Game.SIDES[Game.side]["band"]
-	var a := {"side": [Game.SIDES[Game.side]["name"], band], "brig": [Game.brig()["name"], Game.brig()["about"]],
+	var a := {"map": [Game.MAPS[Game.map]["name"], Game.MAPS[Game.map]["about"]], "side": [Game.SIDES[Game.side]["name"], band], "brig": [Game.brig()["name"], Game.brig()["about"]],
 		"drone": ["%s ×%d" % [tr(dr["name"]), int(dr["count"]) + int(Game.brig()["drones"])], dr["about"]], "weather": [w["name"], tr("Ветер %d м/с") % int(w["wind"])]}
 	for k in a:
 		_cards[k][0].text = a[k][0]
@@ -399,6 +407,18 @@ func _close(v: VBoxContainer, t := "Готово") -> void:
 		overlay.queue_free(), true)
 	b.custom_minimum_size = Vector2(0, 56)
 	v.add_child(b)
+
+func _radio() -> void:
+	if is_instance_valid(overlay):
+		overlay.queue_free()
+	overlay = Ui.radio_panel(func() -> void: overlay.queue_free())
+	ui.add_child(overlay)
+
+var _paper_m: StandardMaterial3D
+var _scr_m: StandardMaterial3D
+func _recolor() -> void:
+	_paper_m.albedo_texture = _cached("paper", Color(0.80, 0.77, 0.66), Color(0.62, 0.47, 0.32), Color(0.35, 0.2, 0.15), Color(0.5, 0.6, 0.42), Color(0.7, 0.1, 0.08))
+	_scr_m.albedo_texture = _cached("screen", Color(0.035, 0.06, 0.055), Color(0.07, 0.15, 0.12), Color(0.62, 0.58, 0.40), Color(0.06, 0.20, 0.10), Color(0.95, 0.22, 0.15))
 
 func _options() -> void:
 	var v := _sheet("Настройки")
@@ -504,8 +524,12 @@ func _autotest() -> void:
 	if Game.autotest != "menu":
 		get_tree().change_scene_to_file.call_deferred("res://scenes/flight.tscn")
 		return
-	for p in ["main", "opts"]:
+	for p in ["main", "radio", "opts"]:
+		if p == "radio":
+			Game.tuner.set_on(true)
+			_radio()
 		if p == "opts":
+			Game.tuner.set_on(false)
 			_options()
 		for i in 8:
 			await get_tree().process_frame

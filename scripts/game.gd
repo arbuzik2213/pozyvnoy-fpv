@@ -24,6 +24,14 @@ const BRIGADES := {
 	],
 }
 
+# fx, fz — зеркало дорог и баз; ground/season — вид земли; pines — доля елей
+const MAPS := {
+	"delta": {"name": "Дельта полей", "about": "Поля, село, микрорайон", "seed": 23, "relief": 18.0, "fx": 1.0, "fz": 1.0, "snow": 0.0, "dry": 0.0, "pines": 0.2, "rows": 3, "groves": 12},
+	"ridge": {"name": "Лесной хребет", "about": "Холмы и еловые леса", "seed": 71, "relief": 52.0, "fx": -1.0, "fz": 1.0, "snow": 0.0, "dry": 0.0, "pines": 0.8, "rows": 2, "groves": 46},
+	"steppe": {"name": "Сухая степь", "about": "Открыто и жарко, укрытий мало", "seed": 133, "relief": 10.0, "fx": 1.0, "fz": -1.0, "snow": 0.0, "dry": 1.0, "pines": 0.0, "rows": 3, "groves": 4},
+	"winter": {"name": "Белая зима", "about": "Снег, большой город", "seed": 207, "relief": 24.0, "fx": -1.0, "fz": -1.0, "snow": 1.0, "dry": 0.0, "pines": 0.65, "rows": 4, "groves": 24},
+}
+
 # mass кг, twr — тяга/вес, cap мА·ч, hover_a А в висении, cda м² (бок, верх, лоб), tau с, rate °/с
 const DRONES := {
 	"fpv7": {"name": "Шершень-7", "osd": "SHERSHEN7", "kind": "strike", "about": "Ударный FPV, 7 дюймов. Быстрый и вёрткий.",
@@ -50,6 +58,8 @@ var side := "ua"
 var brigade := 0
 var drone := "fpv7"
 var weather := "clear"
+var map := "delta"
+var tuner: Tuner
 var mode := 0            # 0 лёгкое, 1 угол, 2 акро
 var tutorial_done := false
 var tutorial_now := false
@@ -69,11 +79,14 @@ var last_result := {}
 var autotest := ""
 
 func _ready() -> void:
+	tuner = Tuner.new()
+	add_child(tuner)
 	load_save()
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--shot="):
 			autotest = a.substr(7)
-			weather = {"dusk": "dusk", "rain": "rain"}.get(autotest, "clear")
+			map = {"dusk": "ridge", "rain": "steppe", "windy": "winter"}.get(autotest, "delta")
+			weather = {"dusk": "dusk", "rain": "clear", "windy": "windy"}.get(autotest, "clear")
 	apply_volume()
 	Lang.apply(lang)
 	apply_video(true)
@@ -95,7 +108,7 @@ func save() -> void:
 	var f := FileAccess.open(SAVE, FileAccess.WRITE)
 	if f:
 		f.store_string(JSON.stringify({"side": side, "brigade": brigade, "drone": drone,
-			"weather": weather, "mode": mode, "tut": tutorial_done, "quality": quality, "volume": volume, "voice": voice, "sens": sens, "stick": stick_size, "noise": noise, "lang": lang, "fps": fps_cap, "showfps": show_fps,
+			"weather": weather, "map": map, "rf": tuner.freq, "rv": tuner.vol, "ron": tuner.on, "mode": mode, "tut": tutorial_done, "quality": quality, "volume": volume, "voice": voice, "sens": sens, "stick": stick_size, "noise": noise, "lang": lang, "fps": fps_cap, "showfps": show_fps,
 			"xp": xp, "wins": wins, "sorties": sorties}))
 
 func load_save() -> void:
@@ -114,6 +127,11 @@ func load_save() -> void:
 	volume = float(d.get("volume", volume))
 	fps_cap = clampi(int(d.get("fps", 1)), 0, 2)
 	show_fps = bool(d.get("showfps", true))
+	map = d["map"] if MAPS.has(d.get("map", "")) else map
+	tuner.freq = clampf(float(d.get("rf", 90.4)), 88, 108)
+	tuner.vol = clampf(float(d.get("rv", 0.6)), 0, 1)
+	if bool(d.get("ron", false)):
+		tuner.set_on.call_deferred(true)
 	voice = float(d.get("voice", 1.0))
 	sens = float(d.get("sens", 1.0))
 	stick_size = float(d.get("stick", 1.0))
@@ -128,7 +146,7 @@ func apply_video(menu: bool) -> void:
 	Engine.max_fps = 30 if menu else [30, 45, 60][fps_cap]
 	var v := get_tree().root
 	v.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
-	v.scaling_3d_scale = 0.9 if menu else [0.55, 0.7, 0.9][quality]
+	v.scaling_3d_scale = 0.9 if menu else [0.7, 0.9, 1.0][quality]
 	v.msaa_3d = Viewport.MSAA_2X if menu or quality == 2 else Viewport.MSAA_DISABLED
 	v.mesh_lod_threshold = [6.0, 3.5, 2.0][quality]
 

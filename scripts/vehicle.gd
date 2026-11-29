@@ -127,6 +127,10 @@ var acc := 0.0
 var _dist := 0.0
 var _jam := 99.0
 var _front: Vehicle
+var convoy: Array = []
+var halted := false
+var crew := 0
+var once := false
 func tick(dt: float, range_: float) -> void:
 	if dead:
 		return
@@ -145,6 +149,10 @@ func tick(dt: float, range_: float) -> void:
 			var q := PhysicsRayQueryParameters3D.create(global_position + Vector3(0, _size.y + 0.6, 0), d.global_position, 1)
 			_vis = get_world_3d().direct_space_state.intersect_ray(q).is_empty()
 		_seen = clampf(_seen + (0.12 * flight.visibility if _vis and dist < 200.0 else -0.04), 0.0, 1.4)
+		if _seen > 0.8 and enemy and not convoy.is_empty() and dist < 110.0 and not halted:
+			# заметили дрон рядом: спешиться и отстреливаться
+			if randf() < 0.25:
+				alarm(true)
 		if _seen > 0.8 and enemy:
 			get_tree().call_group("soldier", "radio", global_position)
 	_drive(dt, _seen > 0.8, dist)
@@ -158,6 +166,32 @@ func tick(dt: float, range_: float) -> void:
 			flight.enemy_shot(global_position + Vector3(0, _size.y + 0.3, 0), 850.0, 0.021, 0.3)
 
 ## Кто впереди на этой же дороге. Ищется три раза в секунду, а не каждый кадр.
+## Колонна встала: голова подбита или увидели дрон. Экипаж наружу.
+func halt(dismount: bool) -> void:
+	if halted or dead:
+		return
+	halted = true
+	if dismount:
+		_dismount()
+
+func _dismount() -> void:
+	if crew <= 0 or not enemy:
+		return
+	var side := global_transform.basis.x
+	var n := crew
+	crew = 0
+	for i in n:
+		if flight.troops() >= flight.TROOP_MAX:
+			return
+		var s := 1.0 if i % 2 == 0 else -1.0
+		var p := global_position + side * s * (_size.x * 0.5 + 0.8) + global_transform.basis.z * (_size.z * 0.3 - i * 0.9)
+		flight.bail_out(p, side * s)
+
+func alarm(dismount: bool) -> void:
+	for v in convoy:
+		if is_instance_valid(v):
+			v.halt(dismount)
+
 func _find_front() -> void:
 	_front = null
 	if path.size() < 2 or _dist > 700.0:
@@ -175,11 +209,20 @@ func _find_front() -> void:
 func _drive(dt: float, scared: bool, dist: float) -> void:
 	if path.size() < 2 or float(info["speed"]) <= 0.0:
 		return
+	if halted:
+		_v = move_toward(_v, 0.0, dt * 6.0)
+		if _v > 0.1:
+			position += -Basis(Vector3.UP, rotation.y).z * _v * dt
+			_settle(clampf(dt * 5.0, 0, 1))
+		return
 	var want := float(info["speed"]) * (0.75 if not scared else 1.35)
 	if not bool(info["mil"]) and dist < 40.0 and scared:
 		want = float(info["speed"]) * 1.5
 	var next := _i + _dir
 	if next < 0 or next >= path.size():
+		if once:
+			flight.gone(self)
+			return
 		_dir = -_dir
 		next = _i + _dir
 	var seg := (path[next] - path[_i]).normalized()
@@ -237,3 +280,13 @@ func hurt(v: float) -> void:
 					mi.set_surface_override_material(i, n)
 		flight.fx.burn(self, _size)
 		flight.on_kill(self)
+		if not convoy.is_empty():
+			var lead: bool = convoy[0] == self
+			if lead:
+				alarm(true)
+			else:
+				# подбили в середине: встают те, кто сзади
+				var i := convoy.find(self)
+				for j in range(i + 1, convoy.size()):
+					if is_instance_valid(convoy[j]):
+						convoy[j].halt(true)

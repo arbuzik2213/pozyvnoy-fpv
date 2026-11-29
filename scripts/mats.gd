@@ -81,8 +81,16 @@ static func mesh(n: String) -> Mesh:
 			_mesh[n] = _lit(_mesh[n])
 	return _mesh[n]
 
+static func house(n: String) -> void:
+	if not _mesh.has(n):
+		_mesh[n] = House.make(int(n.get_slice("_", 1)))
+
 static func aabb(n: String) -> AABB:
 	var m := mesh(n)
+	if m and n.begins_with("khata"):
+		# подземный цоколь не должен раздувать коробку
+		var a := m.get_aabb()
+		return AABB(Vector3(a.position.x, 0, a.position.z), Vector3(a.size.x, a.end.y, a.size.z))
 	return m.get_aabb() if m else AABB(Vector3(-1, 0, -1), Vector3(2, 2, 2))
 
 ## Дальний силуэт: нормали вверх, чтобы свет неба ложился ровно.
@@ -96,8 +104,15 @@ static func _lit(src: Mesh) -> Mesh:
 	var m := ShaderMaterial.new()
 	m.shader = load("res://shaders/far_tree.gdshader")
 	m.set_shader_parameter("tex", (src.surface_get_material(0) as StandardMaterial3D).albedo_texture)
+	m.set_shader_parameter("snow", float(Game.MAPS[Game.map]["snow"]))
 	m.set_shader_parameter("near_d", [55.0, 85.0, 130.0][Game.quality])
 	var o := ArrayMesh.new()
 	o.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
 	o.surface_set_material(0, m)
 	return o
+
+## Сменилась карта: то, что зависит от сезона, пересобрать.
+static func reset_season() -> void:
+	for k in _mesh.keys():
+		if str(k).ends_with("_far"):
+			_mesh.erase(k)
