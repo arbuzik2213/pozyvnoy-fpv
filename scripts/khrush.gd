@@ -203,9 +203,35 @@ func _commit() -> void:
 		mesh.surface_set_material(mesh.get_surface_count() - 1, mats[k])
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
-	mi.visibility_range_end = 1100.0
+	mi.visibility_range_end = [190.0, 260.0, 420.0][Game.quality]
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if Game.quality < 1 else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	add_child(mi)
+	_v.clear()
+	# издалека: коробка с полосами окон вместо тысяч деталей
+	for k in ["wall", "glass", "slab"]:
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		_v[k] = st
+	var w := _bays * BAY
+	var hh := _floors * FL
+	_box("wall", Vector3(0, hh * 0.5 - 1.0, 0), Vector3(w, hh + 2.0, DEPTH))
+	_box("slab", Vector3(0, hh + 0.2, 0), Vector3(w, 0.4, DEPTH + 0.5))
+	for f in _floors:
+		for b in _bays:
+			for side: float in [-1.0, 1.0]:
+				_quad("glass", -w * 0.5 + (b + 0.5) * BAY, f * FL + 1.65, side * (DEPTH * 0.5 + 0.03), 1.7, 1.4, side)
+	var lo := ArrayMesh.new()
+	for k in _v:
+		var st: SurfaceTool = _v[k]
+		st.generate_tangents()
+		st.commit(lo)
+		lo.surface_set_material(lo.get_surface_count() - 1, mats[k])
+	var ml := MeshInstance3D.new()
+	ml.mesh = lo
+	ml.visibility_range_begin = [190.0, 260.0, 420.0][Game.quality]
+	ml.visibility_range_end = 1500.0
+	ml.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(ml)
 	_v.clear()
 
 static var _st: ImageTexture

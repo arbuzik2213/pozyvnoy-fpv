@@ -874,6 +874,13 @@ func _make_city() -> void:
 	for u: float in us:
 		for v: float in [-143.0, -84.0, -31.0, 31.0, 84.0, 143.0]:
 			_panel(city + d * u + s * v, d, 9 if absf(v) > 140.0 and int(u) % 3 == 0 else rng.randi_range(4, 6), 11, rng.randf_range(0.0, 0.9) if rng.randf() < 0.6 else 0.12)
+	# поперечные дома замыкают дворы, дальние ряды уходят к окраине
+	for u: float in [-272.0, -160.0, -128.0, -16.0, 16.0, 128.0, 160.0, 272.0]:
+		for v: float in [-57.0, 57.0]:
+			_panel(city + d * u + s * v, s, rng.randi_range(4, 5), 10, rng.randf_range(0.0, 0.8) if rng.randf() < 0.5 else 0.08)
+	for u: float in [-210.0, -126.0, -42.0, 42.0, 126.0, 210.0]:
+		for v: float in [-192.0, 192.0]:
+			_panel(city + d * u + s * v, d, 5, 13, rng.randf_range(0.1, 0.95))
 	for u: float in [-216.0, -72.0, 72.0, 216.0]:
 		for v: float in [-57.0, 57.0]:
 			_yard(city + d * u + s * v, d)
