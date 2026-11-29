@@ -1,0 +1,55 @@
+name: Build game
+on:
+  workflow_dispatch:
+    inputs: {apk: {description: "собрать APK", default: "yes"}}
+permissions: {contents: write}
+env: {V: 4.7.2}
+jobs:
+  b:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Godot
+        run: |
+          cd /tmp; B=https://github.com/godotengine/godot/releases/download/$V-stable
+          curl -sLo g.zip $B/Godot_v$V-stable_linux.x86_64.zip; unzip -q g.zip; sudo mv Godot_v$V-stable_linux.x86_64 /usr/local/bin/godot
+          curl -sLo t.tpz $B/Godot_v$V-stable_export_templates.tpz; mkdir -p ~/.local/share/godot/export_templates
+          unzip -q t.tpz; mv templates ~/.local/share/godot/export_templates/$V.stable; rm t.tpz
+          sudo apt-get update -qq; sudo apt-get install -y -qq mesa-vulkan-drivers xvfb libvulkan1 >/dev/null
+      - name: Import
+        run: |
+          godot --headless --path . --import > import.log 2>&1 || true
+          grep -E "SCRIPT ERROR|Parse Error|ERROR|at:" import.log | head -60 || true
+      - name: Shots
+        run: |
+          mkdir -p shots; export HOME=$HOME
+          run() { timeout 900 xvfb-run -a -s "-screen 0 1600x720x24" godot --path . --resolution 1600x720 --audio-driver Dummy -- "$@" > shots/log_$2.txt 2>&1; grep -E "SHOT|PHYS|SCRIPT ERROR|ERROR|at:|GDScript" shots/log_$2.txt | sort | uniq -c | sort -rn | head -50; }
+          run --shot=menu menu || true
+          for m in fields village city; do run --shot=$m $m --map=$m || true; done
+          find ~/.local/share/godot/app_userdata -name '*.png' -exec cp {} shots/ \;
+          ls shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: shots, path: shots, retention-days: 5}
+      - name: APK
+        if: inputs.apk == 'yes'
+        run: |
+          keytool -genkeypair -keystore /tmp/debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 9999 -dname "CN=Android Debug" 2>/dev/null
+          [ -f tools/debug.keystore ] && cp tools/debug.keystore /tmp/debug.keystore
+          mkdir -p build ~/.config/godot
+          cat > ~/.config/godot/editor_settings-4.7.tres <<X
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/android_sdk_path = "$ANDROID_HOME"
+          export/android/java_sdk_path = "$JAVA_HOME_17_X64"
+          export/android/debug_keystore = "/tmp/debug.keystore"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          X
+          sed -i 's/^ *//' ~/.config/godot/editor_settings-4.7.tres
+          godot --headless --path . --export-debug Android build/pozyvnoy.apk 2>&1 | tail -30; ls -la build; test -s build/pozyvnoy.apk
+      - uses: actions/upload-artifact@v4
+        if: inputs.apk == 'yes'
+        with: {name: apk, path: build/*.apk, retention-days: 14}

@@ -3,12 +3,11 @@ extends CharacterBody3D
 ## Техника: едет по маршруту, маневрирует от дрона, отстреливается, горит. Мирные машины тормозят и уезжают.
 
 const KINDS := {
-	"t90": {"name": "Т-90", "hp": 2.6, "speed": 7.0, "mil": true, "gun": false, "xp": 120},
+	"t80": {"name": "Т-80", "hp": 2.4, "speed": 7.0, "mil": true, "gun": false, "xp": 120},
 	"t72": {"name": "Т-72", "hp": 2.2, "speed": 6.5, "mil": true, "gun": false, "xp": 110},
 	"mtlb": {"name": "МТ-ЛБ", "hp": 1.2, "speed": 9.0, "mil": true, "gun": true, "xp": 70},
 	"btr80": {"name": "БТР-80", "hp": 1.1, "speed": 11.0, "mil": true, "gun": true, "xp": 80},
-	"btr82": {"name": "БТР-82", "hp": 1.2, "speed": 11.0, "mil": true, "gun": true, "xp": 85},
-	"m109": {"name": "САУ", "hp": 1.5, "speed": 6.0, "mil": true, "gun": false, "xp": 130},
+	"btr70": {"name": "БТР-70", "hp": 1.0, "speed": 11.0, "mil": true, "gun": true, "xp": 75},
 	"m777": {"name": "Гаубица", "hp": 0.8, "speed": 0.0, "mil": true, "gun": false, "xp": 100},
 	"uaz": {"name": "УАЗ", "hp": 0.5, "speed": 13.0, "mil": true, "gun": true, "xp": 40},
 	"kamaz": {"name": "КамАЗ", "hp": 0.6, "speed": 11.0, "mil": true, "gun": false, "xp": 50},
@@ -55,9 +54,7 @@ func _ready() -> void:
 	add_to_group("vehicle")
 	collision_layer = 4
 	collision_mask = 0
-	var mn := "antenna_truck" if kind == "rab" else kind.trim_suffix("_civ")
-	if mn == "antenna_truck":
-		mn = "mtlb"
+	var mn := "kamaz" if kind == "rab" else kind.trim_suffix("_civ")
 	_model = Mats.scene(mn)
 	add_child(_model)
 	var a := AABB()
@@ -73,7 +70,7 @@ func _ready() -> void:
 		_size = a.size
 	if kind == "rab":
 		var ant := Mats.scene("antenna")
-		ant.position = Vector3(0, _size.y * 0.85, 0.6)
+		ant.position = Vector3(0, _size.y * 0.92, 1.4)
 		add_child(ant)
 	var c := CollisionShape3D.new()
 	var s := BoxShape3D.new()

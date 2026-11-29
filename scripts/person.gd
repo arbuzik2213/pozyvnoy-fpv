@@ -52,6 +52,7 @@ func _ready() -> void:
 	c.position.y = 0.9
 	add_child(c)
 	var m := Mats.scene(model)
+	m.rotation.y = PI
 	add_child(m)
 	for mi: MeshInstance3D in m.find_children("*", "MeshInstance3D", true, false):
 		mi.visibility_range_end = 420.0

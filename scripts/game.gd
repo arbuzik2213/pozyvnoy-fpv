@@ -77,6 +77,10 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--shot="):
 			autotest = a.substr(7)
+		if a.begins_with("--map="):
+			map = a.substr(6)
+			task = {"fields": "hunt", "village": "base", "city": "hunt"}[map]
+			weather = {"fields": "clear", "village": "dusk", "city": "rain"}[map]
 	apply_volume()
 
 func brig() -> Dictionary:
