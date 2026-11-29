@@ -4,3 +4,4 @@ out/
 .godot/
 build/
 *.apk
+bl/
