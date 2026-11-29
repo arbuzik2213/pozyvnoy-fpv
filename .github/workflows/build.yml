@@ -1,8 +1,7 @@
 name: Build game
 on:
   workflow_dispatch:
-    inputs: {apk: {description: "собрать APK", default: "yes"}
-      one: {description: "одна карта", default: ""}}
+    inputs: {apk: {description: "собрать APK", default: "yes"}, one: {description: "одна карта", default: ""}}
 permissions: {contents: write}
 env: {V: 4.7.2}
 jobs:
