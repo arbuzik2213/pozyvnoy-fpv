@@ -33,8 +33,8 @@ void fragment() {
 	d = mix(vec3(dot(d, vec3(0.33))), d, 0.7);
 	// борозды пашни
 	float fur = sin((p.x * 0.8 + p.y * 0.6) * 5.2 + n2 * 1.5);
-	float far = smoothstep(220.0, 40.0, length(VERTEX));
-	s *= 0.62 + 0.14 * fur * far;
+	float far = smoothstep(90.0, 12.0, length(VERTEX));
+	s *= 0.64 + 0.07 * fur * far;
 	float gm = smoothstep(0.35, 0.65, m.g + (n2 - 0.5) * 0.7);
 	float bm = smoothstep(0.4, 0.6, m.b + (n2 - 0.5) * 0.08);
 	vec3 col = mix(g, s, bm);

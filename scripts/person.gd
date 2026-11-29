@@ -73,8 +73,6 @@ func _play(n: String, k := 1.0) -> void:
 	if n != _cur and _anim.has_animation(n):
 		_cur = n
 		_anim.play(n, 0.22)
-		if n != "Death":
-			_anim.seek(_rng.randf() * 0.5, false)
 
 func alert(v: float) -> void:
 	if state != DEAD:
@@ -233,7 +231,7 @@ func _move(dt: float) -> void:
 	elif _vel > 2.2:
 		_play("Jog", _vel / 4.0)
 	elif _vel > 0.2:
-		_play("Walk", _vel / 1.35)
+		_play("Walk", _vel / 1.25)
 	elif state == ALERT:
 		_play("Crouch")
 	else:

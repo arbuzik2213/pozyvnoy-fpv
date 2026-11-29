@@ -2,7 +2,7 @@ class_name Sticks
 extends Control
 ## Два больших стика. Лёгкий режим: отпустил, и дрон висит. Плюс геймпад и клавиатура.
 
-const R := 125.0
+var R := 118.0
 var out := Vector4.ZERO
 var spring_throttle := true
 var hint := ""            # lu ld lr ru: какой стик подсветить
@@ -15,21 +15,26 @@ var _t := 0.0
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	R = 118.0 * Game.stick_size
 
 func reset() -> void:
 	_thr = 0.5 if spring_throttle else 0.0
 	_v = [Vector2.ZERO, Vector2.ZERO]
 
 func _home(i: int) -> Vector2:
-	return Vector2(R + 22.0, size.y - R - 22.0) if i == 0 else Vector2(size.x - R - 22.0, size.y - R - 22.0)
+	return Vector2(R + 22.0, _sz().y - R - 22.0) if i == 0 else Vector2(_sz().x - R - 22.0, _sz().y - R - 22.0)
+
+## Размер экрана в координатах интерфейса: не зависит от того, успел ли слой растянуться.
+func _sz() -> Vector2:
+	return get_viewport_rect().size
 
 func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventScreenTouch:
 		var p: Vector2 = e.position
 		if e.pressed:
-			var i := 0 if p.x < size.x * 0.5 else 1
-			if _id[i] == -1 and p.y > size.y * 0.3:
+			var i := 0 if p.x < _sz().x * 0.5 else 1
+			if _id[i] == -1 and p.y > _sz().y * 0.3:
 				_id[i] = e.index
 				# палец внутри стика: центр на месте, снаружи: стик переезжает под палец
 				_c[i] = _home(i) if p.distance_to(_home(i)) < R * 0.5 else p
@@ -45,12 +50,12 @@ func _unhandled_input(e: InputEvent) -> void:
 	elif e is InputEventScreenDrag:
 		for i in 2:
 			if _id[i] == e.index:
-				_v[i] = ((e.position - _c[i]) / (R * 0.8)).clamp(-Vector2.ONE, Vector2.ONE)
+				_v[i] = ((e.position - _c[i]) / (R * 0.8) * Game.sens).clamp(-Vector2.ONE, Vector2.ONE)
 				if i == 0:
 					if spring_throttle:
 						_thr = 0.5 - _v[0].y * 0.5
 					else:
-						_thr = clampf(_t0 - (e.position.y - _c[0].y) / (R * 1.5), 0.0, 1.0)
+						_thr = clampf(_t0 - (e.position.y - _c[0].y) / (R * 1.5) * Game.sens, 0.0, 1.0)
 
 func _dead(x: float) -> float:
 	return 0.0 if absf(x) < 0.08 else (x - signf(x) * 0.08) / 0.92
@@ -99,7 +104,9 @@ func _draw() -> void:
 		for d in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
 			_tri(c + d * (R - 17.0), d, 9.0, Color(col, a + 0.1))
 		var names: Array = ["ВЫШЕ" if spring_throttle else "ГАЗ", "ВПЕРЁД"]
-		draw_string(font, c + Vector2(-60, -R + 46.0), names[i], HORIZONTAL_ALIGNMENT_CENTER, 120, 14, Color(1, 1, 1, a + 0.15))
+		var low: Array = ["НИЖЕ" if spring_throttle else "", "НАЗАД"]
+		draw_string(font, c + Vector2(-60, -R + 44.0), tr(names[i]), HORIZONTAL_ALIGNMENT_CENTER, 120, 14, Color(1, 1, 1, a + 0.15))
+		draw_string(font, c + Vector2(-60, R - 32.0), tr(low[i]), HORIZONTAL_ALIGNMENT_CENTER, 120, 14, Color(1, 1, 1, a + 0.15))
 		var k: Vector2 = _v[i] * R * 0.62
 		if i == 0 and not spring_throttle:
 			k.y = (0.5 - _thr) * 2.0 * R * 0.62

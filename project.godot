@@ -2,8 +2,8 @@ config_version=5
 
 [application]
 
-config/name="Позывной"
-config/version="0.1.0"
+config/name="Слепая зона"
+config/version="0.3.0"
 run/main_scene="res://scenes/menu.tscn"
 config/features=PackedStringArray("4.7", "Mobile")
 config/icon="res://icon.png"

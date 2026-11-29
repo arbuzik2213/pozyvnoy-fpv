@@ -38,7 +38,7 @@ var _msg: Label
 var _goal: Label
 var _hud: Control
 var _radio: VBoxContainer
-var _loading: Label
+var _landed := 0.0
 var _mode_btn: Button
 var _take: Button
 var _targets: Array[Vehicle] = []
@@ -54,36 +54,40 @@ func _ready() -> void:
 	_w = Game.WEATHER[Game.weather]
 	_spec = Game.DRONES[Game.drone]
 	drones_left = int(_spec["count"]) + int(Game.brig()["drones"])
-	_loading = Ui.label("Развёртываем пульт…", 26, Ui.DIM)
-	_loading.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	var cl := CanvasLayer.new()
-	cl.layer = 9
-	var bg := ColorRect.new()
-	bg.color = Color(0.03, 0.032, 0.028)
-	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	cl.add_child(bg)
-	cl.add_child(_loading)
-	add_child(cl)
+	var lo := Loading.new()
+	add_child(lo)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	world = World.new()
+	var th := Thread.new()
+	th.start(world.precalc)
 	var list := ["kamaz", "house_old", "house_scan", "house_wood", "ruin_small", "ruin_wall", "wreck2", "vaz", "lada", "covered_car", "uaz",
 		"t80", "t72", "btr70", "btr80", "mtlb", "m777", "sandbags", "crate", "generator", "antenna", "barrier", "tyre", "chicken", "grass",
 		"birch_a", "birch_b", "birch_c", "pine_a", "birch_a_far", "birch_b_far", "birch_c_far", "pine_a_far", "shrub_a", "shrub_b",
-		"pitbike", "moto", "atv", "pickup", "bus", "civ_f", "civ_w", "civ_m", "sol_ua", "sol_ru"]
+		"pitbike", "moto", "atv", "pickup", "pickup_red", "bus", "civ_f", "civ_w", "civ_m", "sol_ua", "sol_ru", "rider_ua", "rider_ru"]
 	for i in list.size():
-		_loading.text = "Развёртываем пульт…  %d%%" % int(i * 100.0 / list.size())
+		lo.step("Гружу модели", 0.55 * i / list.size())
 		await get_tree().process_frame
 		Mats.mesh(list[i])
-	_loading.text = "Карта местности…"
+	var w0 := Time.get_ticks_msec()
+	while th.is_alive():
+		lo.step("Строю карту", 0.55 + 0.3 * (1.0 - exp(-(Time.get_ticks_msec() - w0) / 4000.0)))
+		await get_tree().process_frame
+	th.wait_to_finish()
+	lo.step("Расставляю людей и технику", 0.88)
 	for i in 3:
 		await get_tree().process_frame
 	_build()
-	cl.queue_free()
+	lo.step("Расставляю людей и технику", 1.0)
+	for i in 4:
+		await get_tree().process_frame
+	lo.queue_free()
 	_ready_done = true
 	if Game.autotest != "":
 		_autotest()
 
 func _build() -> void:
 	_environment()
-	world = World.new()
 	add_child(world)
 	world.build(float(_w["rain"]))
 	wind = Wind.new(float(_w["wind"]), float(_w["gust"]), randi() % 600)
@@ -302,23 +306,24 @@ func _make_hud() -> void:
 	_msg.offset_top = 118
 	_msg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hud.add_child(_msg)
-	_goal = Ui.label("", 15, Ui.INK)
+	_goal = Ui.label("", 19, Ui.INK)
 	_goal.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
 	_goal.add_theme_constant_override("outline_size", 5)
-	_goal.position = Vector2(16, 292)
+	_goal.position = Vector2(16, 290)
 	_hud.add_child(_goal)
 	# кнопки столбиками в средней трети экрана: там OSD пустой
-	_btn("Меню", Vector2(12, 148), false, func() -> void: _finish("Вылет окончен", kills > 0))
-	_btn("Рация", Vector2(12, 200), false, func() -> void: _radio.visible = not _radio.visible)
-	_take = _btn("Взлёт", Vector2(12, 148), true, func() -> void:
+	_btn("Меню", Vector2(12, 176), false, func() -> void: _finish("Вылет окончен", kills > 0))
+	_btn("Рация", Vector2(12, 230), false, func() -> void: _radio.visible = not _radio.visible)
+	_take = _btn("Взлёт", Vector2(12, 176), true, func() -> void:
 		drone.takeoff()
 		_take.visible = false
+		sticks.reset()
 		sound.one("click"))
 	_take.add_theme_stylebox_override("normal", Ui.box(Ui.ACC, Ui.ACC, 0))
 	_take.add_theme_color_override("font_color", Color(0.06, 0.05, 0.03))
 	match _spec["kind"]:
 		"strike":
-			_mode_btn = _btn("Лёгкий", Vector2(12, 200), true, func() -> void:
+			_mode_btn = _btn("Лёгкий", Vector2(12, 230), true, func() -> void:
 				Game.mode = (Game.mode + 1) % 3
 				drone.acro = Game.mode == 2
 				drone.assist = Game.mode == 0
@@ -328,14 +333,14 @@ func _make_hud() -> void:
 				sticks._thr = 0.5 if drone.assist else 1.0 / float(_spec["twr"])
 				_mode_btn.text = ["Лёгкий", "Угол", "Акро"][Game.mode])
 		"bomber":
-			_btn("Сброс", Vector2(12, 200), true, _drop)
+			_btn("Сброс", Vector2(12, 230), true, _drop)
 		"recon":
-			_btn("Метка", Vector2(12, 200), true, _mark)
-			_btn("Зум", Vector2(12, 252), true, func() -> void: zoom = 1.0 if zoom > 6.0 else zoom * 2.0)
-			_btn("Камера +", Vector2(12, 304), true, func() -> void: cam_tilt = minf(cam_tilt + 10.0, 20.0))
-			_btn("Камера −", Vector2(12, 356), true, func() -> void: cam_tilt = maxf(cam_tilt - 10.0, -85.0))
+			_btn("Метка", Vector2(12, 230), true, _mark)
+			_btn("Зум", Vector2(12, 284), true, func() -> void: zoom = 1.0 if zoom > 6.0 else zoom * 2.0)
+			_btn("Камера +", Vector2(12, 338), true, func() -> void: cam_tilt = minf(cam_tilt + 10.0, 20.0))
+			_btn("Камера −", Vector2(12, 392), true, func() -> void: cam_tilt = maxf(cam_tilt - 10.0, -85.0))
 	_radio = VBoxContainer.new()
-	_radio.position = Vector2(146, 148)
+	_radio.position = Vector2(146, 176)
 	_radio.visible = false
 	_hud.add_child(_radio)
 	for a in [["Дай цель", _cmd_target], ["Где РЭБ?", _cmd_jam], ["Арта по метке", _cmd_arty], ["Домой", func() -> void: _finish("Вернулся на точку", kills > 0)]]:
@@ -560,7 +565,7 @@ func _on_crash(hit: Object, speed: float, pos: Vector3) -> void:
 	_dead_cam = true
 	_rest = 2.6
 	var kind: String = _spec["kind"]
-	if kind == "strike" and (hit != null or speed > 5.0 or not drone.link_ok):
+	if kind == "strike" and (hit != null or speed > 3.0 or not drone.link_ok):
 		_explode(pos, float(_spec["power"]), hit, drone.linear_velocity.normalized() if speed > 1.0 else Vector3.DOWN)
 	else:
 		sound.one("shot", -8.0, 0.5)
@@ -598,7 +603,16 @@ func _physics_process(dt: float) -> void:
 	if not _ready_done or ended:
 		return
 	wind.t += dt
+	if drone._auto > 0.0 and not sticks.spring_throttle:
+		sticks._thr = 1.0 / float(_spec["twr"])
 	drone.stick = sticks.out
+	if drone.alive and drone.armed and drone._auto <= 0.0 and drone.linear_velocity.length() < 0.4 and drone._ground() < 0.35:
+		_landed += dt
+		if _landed > 1.0:
+			drone.armed = false
+			_take.visible = true
+	else:
+		_landed = 0.0
 	drone.unflip(dt)
 	for i in range(_falling.size() - 1, -1, -1):
 		var m: MeshInstance3D = _falling[i][0]
@@ -650,7 +664,7 @@ func _process(dt: float) -> void:
 			_chat = randf_range(35, 70)
 			sound.say(["ch_%d" % (randi() % 6 + 1)], false)
 	var l := loss if _dead_cam else maxf(loss, 0.0)
-	post.set_shader_parameter("loss", l)
+	post.set_shader_parameter("loss", l if l > 0.95 else l * Game.noise)
 	post.set_shader_parameter("jam", 0.0 if _dead_cam else clampf(jam * 1.2, 0, 1))
 	sound.update(dt, drone, l, true)
 	_hud_update()
@@ -690,7 +704,7 @@ func _hud_update() -> void:
 	elif loss > 0.6: w = "LINK LOW"
 	elif drone.cell_volts() < 3.5: w = "LOW BATTERY"
 	osd.warn = w
-	_goal.text = "Поражено: %d   Меток: %d\nБортов: %d" % [kills, marks, drones_left]
+	_goal.text = tr("Поражено: %d   Меток: %d\nБортов: %d") % [kills, marks, drones_left]
 
 func _finish(t: String, win: bool) -> void:
 	if ended:
@@ -760,6 +774,58 @@ func _autotest() -> void:
 			sticks.out = step[1]
 			await get_tree().create_timer(step[2]).timeout
 			printerr("PHYS ", step[0], " alt ", drone.global_position.y - world.home.y, " v ", drone.linear_velocity.length(), " up ", drone.global_transform.basis.y.y, " A ", drone.amps, " yaw ", drone.angular_velocity.y, " alive ", drone.alive)
+		# настоящие касания двумя пальцами
+		_spawn_drone()
+		sticks.set_process(true)
+		_hud.visible = true
+		var vs := get_viewport_rect().size
+		printerr("PHYS sticks size ", sticks.size, " view ", vs)
+		var tap := func(id_: int, p: Vector2, down: bool) -> void:
+			var e := InputEventScreenTouch.new()
+			e.index = id_
+			e.position = get_viewport().get_final_transform() * p
+			e.pressed = down
+			Input.parse_input_event(e)
+		var drag := func(id_: int, p: Vector2) -> void:
+			var e := InputEventScreenDrag.new()
+			e.index = id_
+			e.position = get_viewport().get_final_transform() * p
+			Input.parse_input_event(e)
+		for m in 3:
+			Game.mode = m
+			_spawn_drone()
+			await get_tree().create_timer(0.4).timeout
+			drone.takeoff()
+			await get_tree().create_timer(2.6).timeout
+			printerr("PHYS takeoff mode ", m, " alt ", drone.global_position.y - world.home.y, " alive ", drone.alive)
+			var l: Vector2 = sticks._home(0)
+			var r: Vector2 = sticks._home(1)
+			tap.call(0, l, true)
+			tap.call(1, r, true)
+			await get_tree().create_timer(0.1).timeout
+			drag.call(0, l + Vector2(20, -70))
+			drag.call(1, r + Vector2(0, -40))
+			await get_tree().create_timer(0.3).timeout
+			printerr("PHYS two fingers ", sticks.out)
+			await get_tree().create_timer(0.7).timeout
+			printerr("PHYS after ", drone.global_position - world.home, " v ", drone.linear_velocity.length())
+			if m == 0:
+				await _snap(id + "_sticks")
+			tap.call(0, l, false)
+			tap.call(1, r, false)
+			await get_tree().create_timer(0.3).timeout
+			printerr("PHYS released ", sticks.out)
+		Game.mode = 0
+		sticks.set_process(false)
+		_spawn_drone()
+		drone.takeoff()
+		await get_tree().create_timer(2.5).timeout
+		sticks.out = Vector4(0, 0, 0, 0.0)
+		await get_tree().create_timer(1.6).timeout
+		printerr("PHYS slam alive ", drone.alive, " left ", drones_left)
+		if not drone.alive:
+			_spawn_drone()
+			drone.takeoff()
 		# бой: подрыв по врагу, проверка огня ботов
 		var foe := _near("kamaz")
 		_explode(foe.global_position + Vector3(0, 1, 0), 1.5, foe, Vector3.DOWN)

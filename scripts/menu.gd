@@ -83,7 +83,7 @@ func _room() -> void:
 	_laptop(Vector3(0.0, 0.765, -1.42))
 	_prop("radio", Vector3(0.72, 0.765, -1.5), -0.35, 0.9)
 	_prop("thermos", Vector3(-0.48, 0.765, -1.62), 0.4)
-	_prop("quad", Vector3(-0.72, 0.765, -1.3), 2.6, 0.85)
+	_prop("fpv", Vector3(-0.68, 0.79, -1.3), 2.5, 1.15)
 	_prop("headset", Vector3(0.48, 0.765, -1.18), 2.7, 1.0)
 	_prop("crate2", Vector3(1.85, 0, -0.35), 1.45)
 	_prop("crate2", Vector3(-1.95, 0, -1.2), 1.4)
@@ -94,7 +94,7 @@ func _room() -> void:
 	# карта на стене
 	var mm := StandardMaterial3D.new()
 	mm.roughness = 1.0
-	mm.albedo_texture = _chart(Color(0.80, 0.77, 0.66), Color(0.62, 0.47, 0.32), Color(0.35, 0.2, 0.15), Color(0.5, 0.6, 0.42), Color(0.7, 0.1, 0.08))
+	mm.albedo_texture = _cached("paper", Color(0.80, 0.77, 0.66), Color(0.62, 0.47, 0.32), Color(0.35, 0.2, 0.15), Color(0.5, 0.6, 0.42), Color(0.7, 0.1, 0.08))
 	for a in [[Vector3(-0.95, 1.5, -1.94), Vector2(0.95, 0.68), -0.02], [Vector3(1.0, 1.55, -1.94), Vector2(0.62, 0.45), 0.03]]:
 		var mp := MeshInstance3D.new()
 		var q := QuadMesh.new()
@@ -172,7 +172,7 @@ func _laptop(p: Vector3) -> void:
 	scr.mesh = q
 	var sm := StandardMaterial3D.new()
 	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	sm.albedo_texture = _chart(Color(0.035, 0.06, 0.055), Color(0.07, 0.15, 0.12), Color(0.62, 0.58, 0.40), Color(0.06, 0.20, 0.10), Color(0.95, 0.22, 0.15))
+	sm.albedo_texture = _cached("screen", Color(0.035, 0.06, 0.055), Color(0.07, 0.15, 0.12), Color(0.62, 0.58, 0.40), Color(0.06, 0.20, 0.10), Color(0.95, 0.22, 0.15))
 	scr.material_override = sm
 	scr.position = Vector3(0, 0.162, 0.0155)
 	lid.add_child(scr)
@@ -182,6 +182,12 @@ func _laptop(p: Vector3) -> void:
 	glow.omni_range = 0.8
 	glow.light_energy = 0.35
 	add_child(glow)
+
+static var _charts := {}
+func _cached(id: String, bg: Color, iso: Color, road: Color, wood: Color, foe: Color) -> ImageTexture:
+	if not _charts.has(id):
+		_charts[id] = _chart(bg, iso, road, wood, foe)
+	return _charts[id]
 
 ## Карта из того же рельефа, что в игре.
 func _chart(bg: Color, iso: Color, road: Color, wood: Color, foe: Color) -> ImageTexture:
@@ -246,11 +252,11 @@ func _make_ui() -> void:
 	top.offset_bottom = 74
 	var bot := _bar(Color(0.03, 0.033, 0.028, 0.86), 0, 1, 1, 1, ui)
 	bot.offset_top = -214
-	var t := Ui.label("ПОЗЫВНОЙ", 36)
+	var t := Ui.label("СЛЕПАЯ ЗОНА", 36)
 	t.position = Vector2(34, 12)
 	ui.add_child(t)
 	_info = Ui.label("", 16, Ui.DIM)
-	_info.position = Vector2(262, 28)
+	_info.position = Vector2(330, 28)
 	ui.add_child(_info)
 	var right := HBoxContainer.new()
 	right.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
@@ -348,13 +354,13 @@ func _step(keys: Array, v: String, d: int) -> String:
 func _refresh() -> void:
 	var dr: Dictionary = Game.DRONES[Game.drone]
 	var w: Dictionary = Game.WEATHER[Game.weather]
-	var band: String = {"ua": "Свои: жёлтые и синие повязки", "ru": "Свои: красные и белые повязки"}[Game.side]
+	var band: String = Game.SIDES[Game.side]["band"]
 	var a := {"side": [Game.SIDES[Game.side]["name"], band], "brig": [Game.brig()["name"], Game.brig()["about"]],
-		"drone": ["%s ×%d" % [dr["name"], int(dr["count"]) + int(Game.brig()["drones"])], dr["about"]], "weather": [w["name"], "Ветер %d м/с" % int(w["wind"])]}
+		"drone": ["%s ×%d" % [tr(dr["name"]), int(dr["count"]) + int(Game.brig()["drones"])], dr["about"]], "weather": [w["name"], tr("Ветер %d м/с") % int(w["wind"])]}
 	for k in a:
 		_cards[k][0].text = a[k][0]
 		_cards[k][1].text = a[k][1]
-	_info.text = "%s · вылетов %d · опыт %d" % [Game.rank(), Game.sorties, Game.xp]
+	_info.text = tr("%s · вылетов %d · опыт %d") % [tr(Game.rank()), Game.sorties, Game.xp]
 
 func _sheet(title: String) -> VBoxContainer:
 	if is_instance_valid(overlay):
@@ -367,10 +373,10 @@ func _sheet(title: String) -> VBoxContainer:
 	var p := Panel.new()
 	p.add_theme_stylebox_override("panel", Ui.box(Color(0.07, 0.074, 0.062, 1), Ui.ACC, 4))
 	p.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	p.offset_left = -330
-	p.offset_right = 330
-	p.offset_top = -270
-	p.offset_bottom = 270
+	p.offset_left = -380
+	p.offset_right = 380
+	p.offset_top = -290
+	p.offset_bottom = 290
 	overlay.add_child(p)
 	var v := VBoxContainer.new()
 	v.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -387,22 +393,57 @@ func _close(v: VBoxContainer, t := "Готово") -> void:
 	var sp := Control.new()
 	sp.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	v.add_child(sp)
-	var b := Ui.button(t, func() -> void: overlay.queue_free(), true)
+	var b := Ui.button(t, func() -> void:
+		Game.save()
+		overlay.queue_free(), true)
 	b.custom_minimum_size = Vector2(0, 56)
 	v.add_child(b)
 
 func _options() -> void:
 	var v := _sheet("Настройки")
-	v.add_child(Ui.row("Управление: %s" % ["Лёгкое", "Угол", "Акро"][Game.mode], ["Отпустил стики, и дрон висит на месте", "Сам выравнивается, газ держишь ты", "Как настоящий FPV, без помощи. Для опытных"][Game.mode], true, func() -> void:
+	var two := func(a: Button, b: Button) -> void:
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", 10)
+		for x in [a, b]:
+			x.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			h.add_child(x)
+		v.add_child(h)
+	two.call(Ui.row(tr("Управление: %s") % tr(["Лёгкий", "Угол", "Акро"][Game.mode]), ["Отпустил стики, и дрон висит на месте", "Сам выравнивается, газ держишь ты", "Как настоящий FPV, без помощи"][Game.mode], true, func() -> void:
 		Game.mode = (Game.mode + 1) % 3
-		_options()))
-	v.add_child(Ui.row("Графика: %s" % ["Экономно", "Нормально", "Красиво"][Game.quality], "Дальность деревьев, трава, тени", false, func() -> void:
+		_options()),
+		Ui.row(tr("Графика: %s") % tr(["Экономно", "Нормально", "Красиво"][Game.quality]), "", false, func() -> void:
 		Game.quality = (Game.quality + 1) % 3
 		_options()))
-	v.add_child(Ui.row("Звук: %d%%" % int(Game.volume * 100), "Моторы, взрывы, рация", false, func() -> void:
-		Game.volume = fposmod(snappedf(Game.volume, 0.2) + 0.2, 1.2)
-		Game.apply_volume()
+	v.add_child(Ui.button(tr("Язык: Русский"), func() -> void:
+		Game.lang = "en" if Game.lang == "ru" else "ru"
+		Lang.apply(Game.lang)
+		_refresh()
 		_options()))
+	for a in [["Звук", "volume", 0.0, 1.0], ["Голос рации", "voice", 0.0, 1.0], ["Чувствительность", "sens", 0.5, 1.6], ["Размер стиков", "stick_size", 0.7, 1.4], ["Помехи", "noise", 0.3, 1.0]]:
+		var h := HBoxContainer.new()
+		var l := Ui.label(a[0], 19)
+		l.custom_minimum_size = Vector2(220, 0)
+		h.add_child(l)
+		var sl := HSlider.new()
+		sl.min_value = a[2]
+		sl.max_value = a[3]
+		sl.step = 0.05
+		sl.value = Game.get(a[1])
+		sl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sl.custom_minimum_size = Vector2(0, 40)
+		sl.add_theme_stylebox_override("slider", Ui.box(Color(0.2, 0.2, 0.17), Ui.LINE, 0, 8))
+		sl.add_theme_stylebox_override("grabber_area", Ui.box(Ui.ACC, Ui.ACC, 0, 8))
+		sl.add_theme_stylebox_override("grabber_area_highlight", Ui.box(Ui.ACC, Ui.ACC, 0, 8))
+		var n := Ui.label("%d%%" % int(sl.value * 100), 19, Ui.ACC)
+		n.custom_minimum_size = Vector2(70, 0)
+		n.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		sl.value_changed.connect(func(x: float) -> void:
+			Game.set(a[1], x)
+			n.text = "%d%%" % int(x * 100)
+			Game.apply_volume())
+		h.add_child(sl)
+		h.add_child(n)
+		v.add_child(h)
 	Game.save()
 	_close(v)
 
@@ -421,7 +462,7 @@ func _result() -> void:
 	var r := Game.last_result
 	Game.last_result = {}
 	var v := _sheet(r["title"])
-	for t in ["Уничтожено техники: %d" % r["kills"], "Поставлено меток: %d" % r["marks"], "Опыт: %+d" % r["score"], "Звание: %s" % Game.rank()]:
+	for t in [tr("Уничтожено техники: %d") % r["kills"], tr("Поставлено меток: %d") % r["marks"], tr("Опыт: %+d") % r["score"], tr("Звание: %s") % tr(Game.rank())]:
 		v.add_child(Ui.label(t, 22))
 	_close(v, "Дальше")
 
@@ -460,4 +501,9 @@ func _autotest() -> void:
 		await RenderingServer.frame_post_draw
 		DirAccess.make_dir_recursive_absolute("user://shots")
 		get_viewport().get_texture().get_image().save_png("user://shots/menu_%s.png" % p)
+	Lang.apply("en")
+	_refresh()
+	await get_tree().create_timer(0.2).timeout
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png("user://shots/menu_en.png")
 	get_tree().quit()

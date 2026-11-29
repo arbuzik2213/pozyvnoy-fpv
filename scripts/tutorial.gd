@@ -3,12 +3,12 @@ extends Node
 ## Обучение прямо в полёте: одно действие за раз, с подсветкой нужного стика или кнопки.
 
 const STEPS := [
-	["Нажми «Взлёт» справа вверху. Дрон сам поднимется и зависнет.", "takeoff", "tu_1"],
+	["Нажми «Взлёт» справа. Дрон сам поднимется и зависнет.", "takeoff", "tu_1"],
 	["Левый стик вверх. Поднимись до 15 метров.", "up", "tu_2"],
 	["Левый стик вправо или влево. Развернись на месте.", "turn", "tu_3"],
 	["Правый стик вверх. Лети вперёд.", "fwd", "tu_4"],
 	["Отпусти оба стика. Дрон сам остановится.", "stop", "tu_5"],
-	["Долети до жёлтого круга. Далеко он или близко, написано сверху.", "gate", "tu_6"],
+	["Долети до жёлтого круга. Можно двумя стиками сразу.", "gate", "tu_6"],
 	["Последнее. Врежься в оранжевую бочку: сверху подойди и левым стиком вниз.", "hit", "tu_7"],
 	["Готово, ты умеешь летать. Дальше карта открыта, лети куда хочешь.", "done", "tu_8"],
 ]
@@ -28,7 +28,7 @@ func start(flight: Node) -> void:
 	_lbl.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	_lbl.offset_left = -330
 	_lbl.offset_right = 330
-	_lbl.offset_top = 150
+	_lbl.offset_top = 128
 	_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_lbl.add_theme_stylebox_override("normal", Ui.box(Color(0.04, 0.04, 0.03, 0.78), Ui.ACC, 4, 16))
@@ -51,7 +51,7 @@ func _next() -> void:
 		return
 	_t = 0.0
 	_turn = 0.0
-	_lbl.text = STEPS[i][0]
+	_lbl.text = tr(STEPS[i][0])
 	f.sound.say([STEPS[i][2]])
 	_yaw0 = f.drone.rotation.y
 	_pos0 = f.drone.global_position
@@ -125,11 +125,11 @@ func _physics_process(dt: float) -> void:
 		"stop": ok = _t > 1.0 and d.linear_velocity.length() < 1.8
 		"gate":
 			ok = d.global_position.distance_to(_gate.global_position) < 8.0
-			_lbl.text = STEPS[i][0] + "  (%d м)" % int(d.global_position.distance_to(_gate.global_position))
+			_lbl.text = tr(STEPS[i][0]) + "  (%d м)" % int(d.global_position.distance_to(_gate.global_position))
 			if ok:
 				_gate.queue_free()
 		"hit":
-			_lbl.text = STEPS[i][0] + "  (%d м)" % int(d.global_position.distance_to(_barrel.global_position))
+			_lbl.text = tr(STEPS[i][0]) + "  (%d м)" % int(d.global_position.distance_to(_barrel.global_position))
 		"done": ok = _t > 5.0
 	if ok and _t > 0.4:
 		f.sound.one("beep", -10.0)

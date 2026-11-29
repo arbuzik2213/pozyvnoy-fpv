@@ -19,6 +19,7 @@ var alive := true
 var acro := false
 var assist := true
 var _flip := 0.0
+var _auto := 0.0
 var link_ok := true
 var motor: Array[float] = [0.0, 0.0, 0.0, 0.0]
 var health: Array[float] = [1.0, 1.0, 1.0, 1.0]
@@ -88,9 +89,12 @@ func _physics_process(dt: float) -> void:
 	var rate := b.inverse() * angular_velocity
 	var on := armed and alive
 	var cmd := stick if (link_ok and on) else Vector4.ZERO
+	if _auto > 0.0 and on:
+		cmd = Vector4(0, 0, 0, 0.5)
 	var thr := cmd.w
 	var strike: bool = spec["kind"] == "strike"
-	var easy: bool = not strike or assist
+	_auto = maxf(_auto - dt, 0.0)
+	var easy: bool = not strike or assist or _auto > 0.0
 	var want := Vector3.ZERO
 	if acro and not easy:
 		var r := deg_to_rad(float(spec["rate"]))
@@ -117,7 +121,7 @@ func _physics_process(dt: float) -> void:
 		want.y = -_expo(cmd.z, 0.4) * deg_to_rad(200.0)
 	if easy and on:
 		# стик газа = скорость подъёма, середина держит высоту
-		var climb := (cmd.w - 0.5) * 2.0 if link_ok else -0.4
+		var climb := (0.0 if _auto > 0.0 else (cmd.w - 0.5) * 2.0) if link_ok else -0.4
 		if absf(climb) < 0.12:
 			if is_nan(_hold_alt):
 				_hold_alt = global_position.y + linear_velocity.y * 0.4
@@ -185,8 +189,9 @@ func _ground() -> float:
 ## Взлёт одной кнопкой: моторы и высота четыре метра.
 func takeoff() -> void:
 	armed = true
-	if assist or spec["kind"] != "strike":
-		_hold_alt = global_position.y + 4.0
+	_auto = 2.2
+	_hold_alt = global_position.y + 4.0
+	stick.w = 0.5
 
 ## Перевернулся на земле: поставить на лапы.
 func unflip(dt: float) -> void:
@@ -217,7 +222,7 @@ func _on_hit(o: Node) -> void:
 		return
 	var sp := _last_vel.length()
 	var dv := (_last_vel - linear_velocity).length()
-	if (sp > 2.0 and o.is_in_group("hit")) or dv > 5.0 or sp > 8.0:
+	if (sp > 2.0 and o.is_in_group("hit")) or dv > 4.0 or sp > 4.5:
 		die(o)
 	elif dv > 2.5:
 		damage(0.15)

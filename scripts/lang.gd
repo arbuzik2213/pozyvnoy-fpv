@@ -1,0 +1,38 @@
+class_name Lang
+extends RefCounted
+## Английский перевод. Русский — язык исходных строк.
+
+const EN := {
+	"СЛЕПАЯ ЗОНА": "BLIND ZONE", "Обучение": "Training", "Настройки": "Settings", "Авторы": "Credits", "В ПОЛЁТ": "FLY", "СТОРОНА": "SIDE", "БРИГАДА": "UNIT", "ДРОН": "DRONE", "ПОГОДА": "WEATHER",
+	"Готово": "Done", "Закрыть": "Close", "Дальше": "Next", "%s · вылетов %d · опыт %d": "%s · sorties %d · XP %d", "Ветер %d м/с": "Wind %d m/s",
+	"Управление: %s": "Controls: %s", "Графика: %s": "Graphics: %s", "Язык: Русский": "Language: English", "Лёгкий": "Easy", "Угол": "Angle", "Акро": "Acro",
+	"Экономно": "Low", "Нормально": "Medium", "Красиво": "High", "Звук": "Sound", "Голос рации": "Radio voice", "Чувствительность": "Sensitivity", "Размер стиков": "Stick size", "Помехи": "Signal noise",
+	"Отпустил стики, и дрон висит на месте": "Release the sticks and the drone hovers", "Сам выравнивается, газ держишь ты": "Self-levels, you hold throttle", "Как настоящий FPV, без помощи": "Real FPV, no help",
+	"Ардения": "Ardenia", "Велгрот": "Velgroth", "Свои: зелёные и голубые повязки": "Friends: green and cyan armbands", "Свои: оранжевые и белые повязки": "Friends: orange and white armbands",
+	"5-я бригада «Чёрный лес»": "5th Brigade \"Black Forest\"", "Полк дронов «Стрижи»": "Drone Regiment \"Swifts\"", "12-я горная «Перевал»": "12th Mountain \"Pass\"", "Штурмовая «Азимут»": "Assault \"Azimuth\"",
+	"8-я бригада «Рубеж»": "8th Brigade \"Frontier\"", "Центр «Меридиан»": "Center \"Meridian\"", "Морской полк «Прибой»": "Marine Regiment \"Surf\"", "Десантная «Гроза»": "Airborne \"Storm\"",
+	"Больше дронов на вылет.": "More drones per sortie.", "Связь держится дальше.": "Longer link range.", "Дольше живёт батарея.": "Longer battery life.", "Всего понемногу.": "A bit of everything.",
+	"Шершень-7": "Hornet-7", "Молот-10": "Hammer-10", "Сова-9": "Owl-9", "Око-3": "Eye-3", "Ударный FPV, 7 дюймов. Быстрый и вёрткий.": "7-inch strike FPV. Fast and agile.", "Тяжёлый ударный. Медленнее, бьёт сильнее.": "Heavy strike. Slower, hits harder.",
+	"Сбросник: три заряда, камера вниз, возвращается.": "Bomber: three charges, returns home.", "Разведчик: зум, метки, сам держит место.": "Recon: zoom, marks, holds position.",
+	"Ясно": "Clear", "Ветер, облачно": "Windy", "Дождь": "Rain", "Туман": "Fog", "Закат": "Dusk",
+	"Солдат": "Private", "Старший солдат": "Private First Class", "Младший сержант": "Corporal", "Сержант": "Sergeant", "Старшина": "Master Sergeant", "Лейтенант": "Lieutenant", "Капитан": "Captain",
+	"Уничтожено техники: %d": "Vehicles destroyed: %d", "Поставлено меток: %d": "Targets marked: %d", "Опыт: %+d": "XP: %+d", "Звание: %s": "Rank: %s",
+	"Вылет окончен": "Sortie over", "Вернулся на точку": "Back at base", "Дроны кончились": "Out of drones", "Пострадали мирные. Тебя отстранили.": "Civilians were hurt. You are suspended.", "Огонь по своим. Тебя отстранили.": "Friendly fire. You are suspended.",
+	"Меню": "Menu", "Рация": "Radio", "Взлёт": "Take off", "Сброс": "Drop", "Метка": "Mark", "Зум": "Zoom", "Камера +": "Camera +", "Камера −": "Camera −", "Дай цель": "Give target", "Где РЭБ?": "Where's jammer?", "Арта по метке": "Artillery on mark", "Домой": "Go home",
+	"Поражено: %d   Меток: %d\nБортов: %d": "Kills: %d   Marks: %d\nDrones: %d", "Пропустить обучение": "Skip training", "ВЫШЕ": "UP", "НИЖЕ": "DOWN", "ГАЗ": "THROTTLE", "ВПЕРЁД": "FORWARD", "НАЗАД": "BACK",
+	"Гружу модели": "Loading models", "Строю карту": "Building the map", "Расставляю людей и технику": "Placing units",
+	"Нажми «Взлёт» справа. Дрон сам поднимется и зависнет.": "Press Take off on the right. The drone rises and hovers.", "Левый стик вверх. Поднимись до 15 метров.": "Left stick up. Climb to 15 metres.", "Левый стик вправо или влево. Развернись на месте.": "Left stick sideways. Turn around.",
+	"Правый стик вверх. Лети вперёд.": "Right stick up. Fly forward.", "Отпусти оба стика. Дрон сам остановится.": "Release both sticks. The drone stops.", "Долети до жёлтого круга. Можно двумя стиками сразу.": "Fly to the yellow ring. Use both sticks at once.",
+	"Последнее. Врежься в оранжевую бочку: сверху подойди и левым стиком вниз.": "Last one. Hit the orange barrel: fly over it and left stick down.", "Готово, ты умеешь летать. Дальше карта открыта, лети куда хочешь.": "Done, you can fly. The map is open, go anywhere.",
+	"Связь слабеет с расстоянием, за домами и рядом с РЭБ.": "The link fades with distance, behind buildings and near jammers.", "Сверху броня тоньше: заходи на технику с неба.": "Armour is thinner on top: attack from above.", "Ниже 3.5 вольта на банку пора заканчивать вылет.": "Below 3.5 volts per cell it is time to end the sortie.",
+	"Зависший дрон сбивают за секунды. Не стой на месте.": "A hovering drone is shot down in seconds. Keep moving.", "Ветер сильнее на высоте, у земли тише.": "Wind is stronger up high and calm near the ground.", "В селе и городе живут люди. Смотри, куда летишь.": "People live in the village and the city. Watch where you fly.",
+}
+
+static func apply(l: String) -> void:
+	if not TranslationServer.get_loaded_locales().has("en"):
+		var t := Translation.new()
+		t.locale = "en"
+		for k in EN:
+			t.add_message(k, EN[k])
+		TranslationServer.add_translation(t)
+	TranslationServer.set_locale(l)

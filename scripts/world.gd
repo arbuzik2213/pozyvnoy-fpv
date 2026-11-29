@@ -39,11 +39,13 @@ func prepare() -> void:
 	_n1.fractal_octaves = 4
 	_layout()
 
-func build(rain: float) -> void:
+## Рельеф и карта дорог: чистые данные, считаются в фоновом потоке.
+func precalc() -> void:
 	prepare()
 	_make_height()
-	_lap("height")
 	_make_mix()
+
+func build(rain: float) -> void:
 	_make_terrain(rain)
 	_lap("terrain")
 	home.y = h(home.x, home.z)

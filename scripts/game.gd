@@ -3,24 +3,24 @@ extends Node
 
 const SAVE := "user://save.json"
 
+# Стороны и бригады вымышлены. Внутренние имена a и b.
 const SIDES := {
-	"ua": {"name": "Украина", "unit": "Силы беспилотных систем", "enemy": "ru", "color": Color(0.36, 0.55, 0.78)},
-	"ru": {"name": "РФ", "unit": "Войска беспилотных систем", "enemy": "ua", "color": Color(0.72, 0.33, 0.28)},
+	"ua": {"name": "Ардения", "enemy": "ru", "band": "Свои: зелёные и голубые повязки"},
+	"ru": {"name": "Велгрот", "enemy": "ua", "band": "Свои: оранжевые и белые повязки"},
 }
 
-# Бригады вымышлены: номера и названия изменены.
 const BRIGADES := {
 	"ua": [
-		{"name": "193-я ОМБр «Чёрный Лес»", "about": "Больше дронов на вылет.", "drones": 2, "link": 1.0, "cap": 1.0},
-		{"name": "441-й полк БПС «Стрижи»", "about": "Связь держится дальше.", "drones": 0, "link": 1.25, "cap": 1.0},
-		{"name": "147-я ОМБр «Говерла»", "about": "Дольше живёт батарея.", "drones": 0, "link": 1.0, "cap": 1.25},
-		{"name": "13-я ОШБр «Азимут»", "about": "Всего понемногу.", "drones": 1, "link": 1.1, "cap": 1.1},
+		{"name": "5-я бригада «Чёрный лес»", "about": "Больше дронов на вылет.", "drones": 2, "link": 1.0, "cap": 1.0},
+		{"name": "Полк дронов «Стрижи»", "about": "Связь держится дальше.", "drones": 0, "link": 1.25, "cap": 1.0},
+		{"name": "12-я горная «Перевал»", "about": "Дольше живёт батарея.", "drones": 0, "link": 1.0, "cap": 1.25},
+		{"name": "Штурмовая «Азимут»", "about": "Всего понемногу.", "drones": 1, "link": 1.1, "cap": 1.1},
 	],
 	"ru": [
-		{"name": "105-я МСБр «Рубеж»", "about": "Больше дронов на вылет.", "drones": 2, "link": 1.0, "cap": 1.0},
-		{"name": "Центр БПС «Меридиан»", "about": "Связь держится дальше.", "drones": 0, "link": 1.25, "cap": 1.0},
-		{"name": "180-я ОБрМП «Прибой»", "about": "Дольше живёт батарея.", "drones": 0, "link": 1.0, "cap": 1.25},
-		{"name": "176-я гв. ДШБр", "about": "Всего понемногу.", "drones": 1, "link": 1.1, "cap": 1.1},
+		{"name": "8-я бригада «Рубеж»", "about": "Больше дронов на вылет.", "drones": 2, "link": 1.0, "cap": 1.0},
+		{"name": "Центр «Меридиан»", "about": "Связь держится дальше.", "drones": 0, "link": 1.25, "cap": 1.0},
+		{"name": "Морской полк «Прибой»", "about": "Дольше живёт батарея.", "drones": 0, "link": 1.0, "cap": 1.25},
+		{"name": "Десантная «Гроза»", "about": "Всего понемногу.", "drones": 1, "link": 1.1, "cap": 1.1},
 	],
 }
 
@@ -55,6 +55,11 @@ var tutorial_done := false
 var tutorial_now := false
 var quality := 1
 var volume := 0.8
+var voice := 1.0
+var sens := 1.0
+var stick_size := 1.0
+var noise := 1.0
+var lang := "ru"
 var xp := 0
 var wins := 0
 var sorties := 0
@@ -68,6 +73,7 @@ func _ready() -> void:
 			autotest = a.substr(7)
 			weather = {"dusk": "dusk", "rain": "rain"}.get(autotest, "clear")
 	apply_volume()
+	Lang.apply(lang)
 
 func brig() -> Dictionary:
 	return BRIGADES[side][brigade]
@@ -86,7 +92,7 @@ func save() -> void:
 	var f := FileAccess.open(SAVE, FileAccess.WRITE)
 	if f:
 		f.store_string(JSON.stringify({"side": side, "brigade": brigade, "drone": drone,
-			"weather": weather, "mode": mode, "tut": tutorial_done, "quality": quality, "volume": volume,
+			"weather": weather, "mode": mode, "tut": tutorial_done, "quality": quality, "volume": volume, "voice": voice, "sens": sens, "stick": stick_size, "noise": noise, "lang": lang,
 			"xp": xp, "wins": wins, "sorties": sorties}))
 
 func load_save() -> void:
@@ -103,6 +109,11 @@ func load_save() -> void:
 	tutorial_done = bool(d.get("tut", false))
 	quality = int(d.get("quality", quality))
 	volume = float(d.get("volume", volume))
+	voice = float(d.get("voice", 1.0))
+	sens = float(d.get("sens", 1.0))
+	stick_size = float(d.get("stick", 1.0))
+	noise = float(d.get("noise", 1.0))
+	lang = "en" if d.get("lang", "ru") == "en" else "ru"
 	xp = int(d.get("xp", 0))
 	wins = int(d.get("wins", 0))
 	sorties = int(d.get("sorties", 0))

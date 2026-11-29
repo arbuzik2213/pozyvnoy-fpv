@@ -12,9 +12,9 @@ const KINDS := {
 	"uaz": {"name": "УАЗ", "hp": 0.5, "speed": 13.0, "mil": true, "gun": true, "xp": 40},
 	"kamaz": {"name": "КамАЗ", "hp": 0.6, "speed": 11.0, "mil": true, "gun": false, "xp": 50},
 	"rab": {"name": "РЭБ", "hp": 0.6, "speed": 0.0, "mil": true, "gun": false, "xp": 140},
-	"pitbike": {"name": "Питбайк", "hp": 0.15, "speed": 14.0, "mil": true, "gun": false, "xp": 35, "rider": Vector3(0, 0.36, 0.12)},
-	"moto": {"name": "Мотоцикл", "hp": 0.2, "speed": 15.0, "mil": true, "gun": false, "xp": 40, "rider": Vector3(0, 0.34, 0.15)},
-	"atv": {"name": "Квадроцикл", "hp": 0.25, "speed": 12.0, "mil": true, "gun": false, "xp": 45, "rider": Vector3(0, 0.4, 0.15)},
+	"pitbike": {"name": "Питбайк", "hp": 0.15, "speed": 14.0, "mil": true, "gun": false, "xp": 35, "rider": Vector3(0, 0.92, 0.16)},
+	"moto": {"name": "Мотоцикл", "hp": 0.2, "speed": 15.0, "mil": true, "gun": false, "xp": 40, "rider": Vector3(0, 0.86, 0.24)},
+	"atv": {"name": "Квадроцикл", "hp": 0.25, "speed": 12.0, "mil": true, "gun": false, "xp": 45, "rider": Vector3(0, 0.90, 0.22)},
 	"pickup": {"name": "Пикап", "hp": 0.4, "speed": 13.0, "mil": true, "gun": true, "xp": 45},
 	"pickup_civ": {"name": "Пикап", "hp": 0.4, "speed": 10.0, "mil": false, "gun": false, "xp": 0},
 	"vaz": {"name": "Жигули", "hp": 0.3, "speed": 11.0, "mil": false, "gun": false, "xp": 0},
@@ -45,6 +45,9 @@ var _size := Vector3(3, 2, 6)
 var _model: Node3D
 var _think := 0.0
 var _vis := false
+var _rider: Node3D
+var _seat := Vector3.ZERO
+var _lean := 0.0
 
 func setup(w: World, f: Node, k: String, p: PackedVector2Array, start: int, dir := 1) -> void:
 	world = w
@@ -82,7 +85,7 @@ func _ready() -> void:
 	if team != "civ":
 		Team.mark(self, team, _size, _model.find_children("*", "MeshInstance3D", true, false))
 	if info.has("rider"):
-		var rd := Mats.scene("sol_" + team)
+		var rd := Mats.scene("rider_" + team)
 		rd.position = info["rider"]
 		rd.rotation.y = PI
 		_model.add_child(rd)
@@ -92,6 +95,8 @@ func _ready() -> void:
 		var ap := rd.find_children("*", "AnimationPlayer", true, false)
 		if ap.size() > 0 and (ap[0] as AnimationPlayer).has_animation("Ride"):
 			(ap[0] as AnimationPlayer).play("Ride")
+		_rider = rd
+		_seat = rd.position
 	var c := CollisionShape3D.new()
 	var s := BoxShape3D.new()
 	s.size = _size * Vector3(0.92, 0.9, 0.92)
@@ -180,6 +185,15 @@ func _drive(dt: float, scared: bool, dist: float) -> void:
 	rotation.y += clampf(da, -dt * 0.95, dt * 0.95) * clampf(_v / 3.0, 0.0, 1.0)
 	position += -Basis(Vector3.UP, rotation.y).z * _v * dt
 	_settle(clampf(dt * 5.0, 0, 1))
+	if _rider:
+		# наклон в поворот, тряска на кочках, водитель пружинит ногами
+		_lean = lerpf(_lean, clampf(da * _v * 0.09, -0.5, 0.5), clampf(dt * 5.0, 0, 1))
+		var bump := (sin(_t * 17.0) * 0.6 + sin(_t * 29.0 + 1.0) * 0.4) * clampf(_v / 14.0, 0.0, 1.0)
+		_model.global_basis = _model.global_basis * Basis(Vector3(0, 0, 1), _lean * dt * 6.0)
+		_model.position.y = absf(bump) * 0.035
+		_model.rotation.x += bump * 0.012
+		_rider.position = _seat + Vector3(0, absf(bump) * 0.03, 0)
+		_rider.rotation.z = _lean * 0.3
 	if _v > 4.0 and fmod(_t, 0.12) < dt:
 		flight.fx.dust(global_position - f * _size.z * 0.5)
 

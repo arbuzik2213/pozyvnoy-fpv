@@ -91,6 +91,7 @@ func _voice() -> void:
 		var p := "res://assets/voice/%s.ogg" % _q.pop_front()
 		if ResourceLoader.exists(p):
 			_vp.stream = load(p)
+			_vp.volume_db = linear_to_db(maxf(Game.voice, 0.001)) + 3.0
 			_vp.play()
 			return
 

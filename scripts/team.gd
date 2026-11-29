@@ -2,7 +2,7 @@ class_name Team
 extends RefCounted
 ## Опознавание: повязки на руках и шлемах, знаки на технике.
 
-const BANDS := {"ru": [Color(0.62, 0.05, 0.04), Color(0.82, 0.80, 0.76)], "ua": [Color(0.85, 0.68, 0.04), Color(0.05, 0.22, 0.62)]}
+const BANDS := {"ru": [Color(0.86, 0.34, 0.03), Color(0.82, 0.80, 0.76)], "ua": [Color(0.16, 0.50, 0.12), Color(0.10, 0.52, 0.66)]}
 static var _tex := {}
 
 static func band_mat(c: Color) -> StandardMaterial3D:
@@ -73,14 +73,17 @@ static func mark_tex(team: String) -> ImageTexture:
 	for y in 64:
 		for x in 96:
 			var c := Color(0, 0, 0, 0)
+			var p := Vector2(x - 48, y - 32)
 			if team == "ru":
-				# буква нанесена кистью
-				var u := (x - 18) / 60.0
-				var on := x > 16 and x < 80 and (absf(y - 11) < 5 or absf(y - 53) < 5 or absf(y - lerpf(53, 11, u)) < 7.5)
-				if on:
-					c = Color(0.85, 0.84, 0.80, 0.92)
+				# ромб с чертой
+				var dm := absf(p.x) * 0.8 + absf(p.y)
+				if (dm < 29.0 and dm > 20.0) or (absf(p.y) < 3.5 and absf(p.x) < 22.0):
+					c = Color(0.90, 0.40, 0.06, 0.94)
 			else:
-				c = Color(0.06, 0.27, 0.66, 1) if y < 32 else Color(0.90, 0.74, 0.08, 1)
+				# кольцо с треугольником
+				var r := p.length()
+				if (r < 30.0 and r > 23.0) or (p.y < 12.0 and p.y > -16.0 and absf(p.x) < (p.y + 16.0) * 0.55):
+					c = Color(0.82, 0.86, 0.80, 0.94)
 			var v := n.get_noise_2d(x, y)
 			if c.a > 0.0:
 				c = c.darkened(clampf(v * 0.4 + 0.12, 0, 0.5))
