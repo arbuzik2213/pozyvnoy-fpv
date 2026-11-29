@@ -309,6 +309,20 @@ def sandbags():
     render('sandbags', [o])
 
 
+def wreck2():
+    load('wreck2')
+    o = join()
+    # центр корпуса: самое высокое место; вырезать круг с рваным краем
+    a = co(o)
+    z = a[:, 2]
+    c = a[z > z.min() + .55 * np.ptp(z)][:, :2].mean(0)
+    cut(o, lambda v: math.hypot((v.x - c[0]) / 8.2, (v.y - c[1]) / 6.2) < 1 + .12 * noise.noise(v.co * .9))
+    decimate(o, 13000)
+    place(o, 0, scale=.55, ground=8)
+    export('wreck2', o, 1024)
+    render('wreck2', [o])
+
+
 def antenna():
     load('antenna')
     for m in meshes():
@@ -723,7 +737,7 @@ JOBS = [
     ('house_old', lambda: simple('house_old', 'house_old', 0, scale=1.1, n_tri=7000, drop=('trees', 'fences', 'ground_tile', 'rock'))),
     ('ruin_small', lambda: simple('ruin_small', 'ruin_small', 0, scale=4.2, n_tri=3400, px=1024)),
     ('ruin_wall', lambda: simple('ruin_wall', 'ruin_wall', 0, scale=1.2, n_tri=9000, px=1024)),
-    ('wreck2', lambda: simple('wreck2', 'wreck2', 0, scale=.55, n_tri=14000, px=1024)),
+    ('wreck2', wreck2),
     ('crate', lambda: simple('crate', 'crate', 0, 1.1, axis=0, n_tri=1100, px=512)),
     ('crate2', lambda: simple('crate2', 'wooden_military_crate', 0, 1.2, axis=0, n_tri=1200)),
     ('generator', lambda: simple('generator', 'portable_generator', 0, 1.0, axis=0, n_tri=3000)),
@@ -740,7 +754,6 @@ JOBS = [
     ('birch_b', lambda: tree('birch_b', 'birch', ('birch-4',), 11)),
     ('birch_c', lambda: tree('birch_c', 'birch', ('birch-2',), 15)),
     ('pine_a', lambda: tree('pine_a', 'pines', ('Cylinder.001',), 15)),
-    ('pine_b', lambda: tree('pine_b', 'pines', ('Cylinder.007',), 13)),
     ('shrub_a', lambda: shrub('shrub_a', 'shrub_01', 1.3, 900)),
     ('shrub_b', lambda: shrub('shrub_b', 'shrub_03', 1.0, 900)),
     ('sol_ua', lambda: person('sol_ua', 'sol_ua', 1.82, True, gun=True)),

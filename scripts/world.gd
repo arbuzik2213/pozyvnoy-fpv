@@ -274,7 +274,7 @@ func put_solid(model: String, x: float, z: float, yaw := 0.0, sc := 1.0, shrink 
 
 func _flush() -> void:
 	# MultiMesh кусками по 256 м: отсечение и дальность видимости
-	var far := {"grass": 70.0, "shrub_a": 240.0, "shrub_b": 240.0, "birch_a": 620.0, "birch_b": 620.0, "birch_c": 620.0, "pine_b": 620.0, "pine_a": 620.0, "crate": 200.0, "sandbags": 260.0, "tyre": 150.0}
+	var far := {"grass": 70.0, "shrub_a": 240.0, "shrub_b": 240.0, "birch_a": 620.0, "birch_b": 620.0, "birch_c": 620.0, "pine_a": 620.0, "crate": 200.0, "sandbags": 260.0, "tyre": 150.0}
 	var q := [0.6, 1.0, 1.5][clampi(Game.quality, 0, 2)] as float
 	for k in _inst:
 		var mesh := Mats.mesh(k)
@@ -409,7 +409,7 @@ func _trench(a: Vector2, b: Vector2) -> void:
 		var c := (prev + p) * 0.5
 		var yaw := -(p - prev).angle()
 		var l := prev.distance_to(p) + 1.2
-		for k in [-1.35, 0.0, 1.35]:
+		for k: float in [-1.35, 0.0, 1.35]:
 			var mi := MeshInstance3D.new()
 			var pos := c + (p - prev).normalized().orthogonal() * k
 			if k == 0.0:
@@ -436,15 +436,15 @@ func _make_farm() -> void:
 	for i in 5:
 		var a := i * 1.3
 		put_solid(["house_old", "house_scan", "house_wood"][i % 3], center.x + 60 + cos(a) * 55.0, center.y + 40 + sin(a) * 45.0, a)
-	put_solid("wreck", base.x - 190, base.z + 150, 0.6)
+	put_solid("wreck2", base.x - 190, base.z + 150, 0.6)
 	put_solid("wreck2", -200, 260, 2.1)
-	put_solid("wreck", 200, -260, 1.2)
+	put_solid("wreck2", 200, -260, 1.2)
 
 func _make_village() -> void:
 	var d := (street[1] - street[0]).normalized()
 	var s := d.orthogonal()
 	for i in range(-5, 6):
-		for k in [-1.0, 1.0]:
+		for k: float in [-1.0, 1.0]:
 			if rng.randf() < 0.12:
 				continue
 			var p := center + d * (i * 44.0 + rng.randf_range(-6, 6)) + s * k * rng.randf_range(19, 25)
@@ -456,7 +456,7 @@ func _make_village() -> void:
 			if rng.randf() < 0.5:
 				put(["crate", "tyre", "generator"][rng.randi() % 3], p.x + d.x * 10.0, p.y + d.y * 10.0, rng.randf() * TAU)
 	put_solid("ruin_wall", center.x + 75, center.y - 45, 0.7)
-	put_solid("wreck", center.x - 150, center.y + 70, 0.9)
+	put_solid("wreck2", center.x - 150, center.y + 70, 0.9)
 	put_solid("wreck2", 300, -130, 0.5)
 
 func _fence(a: Vector2, b: Vector2) -> void:
@@ -479,7 +479,7 @@ func _make_city() -> void:
 	var d := (street[1] - street[0]).normalized()
 	var s := d.orthogonal()
 	for i in range(-2, 3):
-		for k in [-2.0, -1.0, 1.0, 2.0]:
+		for k: float in [-2.0, -1.0, 1.0, 2.0]:
 			var p := center + d * (i * 88.0) + s * k * 62.0
 			if dist_line(p, road) < 34.0:
 				continue
@@ -494,7 +494,7 @@ func _make_city() -> void:
 		if is_free(p) and dist_line(p, road) > 8.0:
 			put_solid(["vaz", "lada", "covered_car", "vaz", "ruin_small"][rng.randi() % 5], p.x, p.y, rng.randf() * TAU)
 	put_solid("ruin_wall", center.x - 110, center.y - 120, 0.4)
-	put_solid("wreck", center.x + 60, center.y + 4, 1.0)
+	put_solid("wreck2", center.x + 60, center.y + 4, 1.0)
 
 func _make_poles() -> void:
 	var acc := 0.0
@@ -577,7 +577,7 @@ func _make_trees() -> void:
 		for i in 80:
 			var p := c + Vector2(rng.randfn(0, 48), rng.randfn(0, 48))
 			if absf(p.x) < 985 and absf(p.y) < 985 and _tree_ok(p):
-				_tree(["pine_a", "pine_b"][i % 2] if g % 2 == 0 else kinds[rng.randi() % 4], p)
+				_tree("pine_a" if g % 2 == 0 else kinds[rng.randi() % 4], p)
 	if map_id != "fields":
 		for i in 110:
 			var p := center + Vector2(rng.randfn(0, 140), rng.randfn(0, 140))

@@ -21,10 +21,11 @@ jobs:
         run: |
           godot --headless --path . --import > import.log 2>&1 || true
           grep -E "SCRIPT ERROR|Parse Error|ERROR|at:" import.log | head -60 || true
+          ! grep -qE 'Parse Error|Compile Error' import.log
       - name: Shots
         run: |
           mkdir -p shots; export HOME=$HOME
-          run() { timeout 900 xvfb-run -a -s "-screen 0 1600x720x24" godot --path . --resolution 1600x720 --audio-driver Dummy -- "$@" > shots/log_$2.txt 2>&1; grep -E "SHOT|PHYS|SCRIPT ERROR|ERROR|at:|GDScript" shots/log_$2.txt | sort | uniq -c | sort -rn | head -50; }
+          run() { timeout 240 xvfb-run -a -s "-screen 0 960x432x24" godot --path . --resolution 960x432 --audio-driver Dummy -- "$@" > shots/log_$2.txt 2>&1; grep -E "SHOT|PHYS|SCRIPT ERROR|ERROR|at:|GDScript" shots/log_$2.txt | sort | uniq -c | sort -rn | head -50; }
           run --shot=menu menu || true
           for m in fields village city; do run --shot=$m $m --map=$m || true; done
           find ~/.local/share/godot/app_userdata -name '*.png' -exec cp {} shots/ \;
