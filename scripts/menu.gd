@@ -5,6 +5,11 @@ var cam: Camera3D
 var ui: Control
 var lamp: OmniLight3D
 var overlay: Control
+var rx: Receiver
+var _back: Control
+var _list: VBoxContainer
+var _note: Label
+var _moving := false
 var _t := 0.0
 var _busy := false
 var _cards := {}
@@ -82,10 +87,14 @@ func _room() -> void:
 		for z in [-1.8, -1.1]:
 			_box(Vector3(x, 0.37, z), Vector3(0.08, 0.74, 0.08), desk)
 	_laptop(Vector3(0.0, 0.765, -1.42))
-	_prop("radio", Vector3(0.72, 0.765, -1.5), -0.35, 0.9)
+	rx = Receiver.new()
+	rx.position = Vector3(0.66, 0.765, -1.48)
+	rx.rotation.y = -0.30
+	add_child(rx)
+	rx.pick_file.connect(_pick)
 	_prop("thermos", Vector3(-0.48, 0.765, -1.62), 0.4)
 	_prop("fpv", Vector3(-0.68, 0.79, -1.3), 2.5, 1.15)
-	_prop("headset", Vector3(0.48, 0.765, -1.18), 2.7, 1.0)
+	_prop("headset", Vector3(0.36, 0.765, -1.12), 2.7, 0.85)
 	_prop("crate2", Vector3(1.85, 0, -0.35), 1.45)
 	_prop("crate2", Vector3(-1.95, 0, -1.2), 1.4)
 	_prop("jerrycan", Vector3(-1.2, 0, -1.7), 0.6)
@@ -125,6 +134,7 @@ func _room() -> void:
 	cam = Camera3D.new()
 	cam.fov = 46
 	add_child(cam)
+	rx.cam = cam
 	cam.position = Vector3(0.0, 1.42, 0.35)
 	cam.rotation_degrees = Vector3(-15, 0, 0)
 
@@ -251,6 +261,7 @@ func _make_ui() -> void:
 	ui = Control.new()
 	ui.set_anchors_preset(Control.PRESET_FULL_RECT)
 	ui.theme = Ui.theme()
+	ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	l.add_child(ui)
 	var top := _bar(Color(0.03, 0.033, 0.028, 0.82), 0, 0, 1, 0, ui)
 	top.offset_bottom = 74
@@ -277,7 +288,6 @@ func _make_ui() -> void:
 		Game.drone = "fpv7"
 		Game.weather = "clear"
 		_launch()))
-	right.add_child(Ui.button("Радио", _radio))
 	right.add_child(Ui.button("Настройки", _options))
 	right.add_child(Ui.button("Авторы", _credits))
 	var row := HBoxContainer.new()
@@ -408,11 +418,97 @@ func _close(v: VBoxContainer, t := "Готово") -> void:
 	b.custom_minimum_size = Vector2(0, 56)
 	v.add_child(b)
 
-func _radio() -> void:
-	if is_instance_valid(overlay):
-		overlay.queue_free()
-	overlay = Ui.radio_panel(func() -> void: overlay.queue_free())
-	ui.add_child(overlay)
+# ---------- приёмник ----------
+func _unhandled_input(e: InputEvent) -> void:
+	if _busy or _moving or is_instance_valid(overlay):
+		return
+	if e is InputEventScreenTouch and e.index == 0:
+		if e.pressed:
+			if rx.focused:
+				rx.press(e.position)
+			elif rx.hit(e.position):
+				_focus(true)
+		else:
+			rx.release()
+	elif e is InputEventScreenDrag and e.index == 0 and rx.focused:
+		rx.drag(e.position)
+
+## Камера подъезжает к приёмнику вплотную и обратно.
+func _focus(on: bool) -> void:
+	_moving = true
+	var t := create_tween().set_parallel()
+	t.set_ease(Tween.EASE_IN_OUT).set_trans(Tween.TRANS_CUBIC)
+	if on:
+		ui.visible = false
+		rx.focused = true
+		var to := rx.global_transform * Transform3D(Basis.from_euler(Vector3(-0.10, 0, 0)), Vector3(0.0, 0.185, 0.50))
+		t.tween_property(cam, "global_transform", to, 0.8)
+		t.chain().tween_callback(func() -> void:
+			_moving = false
+			_radio_ui())
+	else:
+		if is_instance_valid(_back):
+			_back.queue_free()
+		var home := Transform3D(Basis.from_euler(Vector3(deg_to_rad(-15), 0, 0)), Vector3(0, 1.42, 0.35))
+		t.tween_property(cam, "global_transform", home, 0.7)
+		t.chain().tween_callback(func() -> void:
+			_moving = false
+			rx.focused = false
+			ui.visible = true)
+
+func _radio_ui() -> void:
+	_back = Control.new()
+	_back.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_back.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_back.theme = Ui.theme()
+	ui.get_parent().add_child(_back)
+	var b := Ui.button("‹  К столу", func() -> void: _focus(false))
+	b.position = Vector2(24, 20)
+	b.custom_minimum_size = Vector2(170, 56)
+	_back.add_child(b)
+	_note = Ui.label("", 18, Ui.INK)
+	_note.position = Vector2(220, 34)
+	_back.add_child(_note)
+	_list = VBoxContainer.new()
+	_list.anchor_left = 1.0
+	_list.anchor_right = 1.0
+	_list.offset_left = -330
+	_list.offset_right = -20
+	_list.offset_top = 20
+	_back.add_child(_list)
+	_fill()
+
+## Свои песни: нажал на название, чтобы удалить.
+func _fill() -> void:
+	for c in _list.get_children():
+		c.queue_free()
+	var m := Game.tuner.mine()
+	if m.is_empty():
+		return
+	_list.add_child(Ui.label("Мои песни", 17, Ui.ACC))
+	for i in mini(m.size(), 4):
+		var p: String = m[m.size() - 1 - i]
+		var b := Ui.button("×  " + p.get_file().get_basename().left(26), func() -> void:
+			Game.tuner.remove(p)
+			_fill())
+		b.add_theme_font_size_override("font_size", 15)
+		b.clip_text = true
+		_list.add_child(b)
+
+func _pick() -> void:
+	if not DisplayServer.has_feature(DisplayServer.FEATURE_NATIVE_DIALOG_FILE):
+		_note.text = tr("На этом устройстве выбор файлов недоступен")
+		return
+	DisplayServer.file_dialog_show(tr("Выбери MP3"), "", "", false, DisplayServer.FILE_DIALOG_MODE_OPEN_FILES, PackedStringArray(["*.mp3,*.ogg;Музыка;audio/mpeg,audio/ogg,audio/*"]),
+		func(ok: bool, paths: PackedStringArray, _f: int) -> void: _picked.call_deferred(ok, paths))
+
+func _picked(ok: bool, paths: PackedStringArray) -> void:
+	if not ok or not is_instance_valid(_note):
+		return
+	var n := Game.tuner.add_files(paths)
+	_note.text = tr("Добавлено песен: %d. Они на волне 105.6") % n if n > 0 else tr("Не получилось: нужен файл MP3 или OGG")
+	Game.save()
+	_fill()
 
 var _paper_m: StandardMaterial3D
 var _scr_m: StandardMaterial3D
@@ -516,7 +612,7 @@ func _launch() -> void:
 func _process(dt: float) -> void:
 	_t += dt
 	lamp.light_energy = 1.7 + sin(_t * 37.0) * 0.03 + (0.0 if sin(_t * 0.7) < 0.985 else -0.6)
-	if not _busy:
+	if not _busy and not _moving and not rx.focused:
 		cam.position.y = 1.42 + sin(_t * 0.9) * 0.005
 		cam.rotation_degrees = Vector3(-15 + sin(_t * 0.5) * 0.25, sin(_t * 0.31) * 0.6, 0)
 
@@ -524,12 +620,49 @@ func _autotest() -> void:
 	if Game.autotest != "menu":
 		get_tree().change_scene_to_file.call_deferred("res://scenes/flight.tscn")
 		return
+	var touch := func(p: Vector2, down: bool) -> void:
+		var e := InputEventScreenTouch.new()
+		e.position = get_viewport().get_final_transform() * p
+		e.pressed = down
+		Input.parse_input_event(e)
 	for p in ["main", "radio", "opts"]:
 		if p == "radio":
-			Game.tuner.set_on(true)
-			_radio()
+			touch.call(cam.unproject_position(rx.to_global(Vector3(0, 0.13, 0))), true)
+			await get_tree().create_timer(2.5).timeout
+			printerr("RADIO focused ", rx.focused, " cam ", cam.position)
+			touch.call(rx.at(rx._btn["power"]), true)
+			await get_tree().create_timer(0.3).timeout
+			var c := rx.at(rx.tune)
+			var r := rx.px(rx.tune, 0.04)
+			touch.call(c + Vector2(0, -r), true)
+			await get_tree().create_timer(0.2).timeout
+			var f0 := Game.tuner.freq
+			for k in 12:
+				var d := InputEventScreenDrag.new()
+				d.position = get_viewport().get_final_transform() * (c + Vector2(0, -r).rotated(0.15 * (k + 1)))
+				Input.parse_input_event(d)
+				await get_tree().create_timer(0.1).timeout
+			touch.call(c, false)
+			printerr("RADIO on ", Game.tuner.on, " freq ", f0, " -> ", Game.tuner.freq, " station ", Game.tuner.title())
+			for st in Game.tuner.STATIONS:
+				Game.tuner.freq = st[0]
+				await get_tree().create_timer(0.4).timeout
+				printerr("RADIO station ", st, " tracks ", Game.tuner._files[st[2]].size(), " playing ", Game.tuner._music.playing)
+			var src := "user://t.ogg"
+			var w := FileAccess.open(src, FileAccess.WRITE)
+			w.store_buffer(FileAccess.get_file_as_bytes("res://assets/music/piano_0.ogg"))
+			w.close()
+			printerr("RADIO add own ", Game.tuner.add_files(PackedStringArray([src])), " list ", Game.tuner.mine().size())
+			Game.tuner.freq = 105.6
+			await get_tree().create_timer(0.5).timeout
+			printerr("RADIO own playing ", Game.tuner._music.playing)
+			_fill()
 		if p == "opts":
 			Game.tuner.set_on(false)
+			for m in Game.tuner.mine().duplicate():
+				Game.tuner.remove(m)
+			_focus(false)
+			await get_tree().create_timer(2.0).timeout
 			_options()
 		for i in 8:
 			await get_tree().process_frame

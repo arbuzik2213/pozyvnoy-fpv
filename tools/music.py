@@ -8,6 +8,8 @@ def g(u):
 
 
 os.makedirs('assets/music', exist_ok=True)
+for f in os.listdir('assets/music'):
+    os.remove('assets/music/' + f)
 CR = []
 
 
@@ -15,7 +17,7 @@ def save(url, name, title, author):
     out = f'assets/music/{name}.ogg'
     try:
         open('/tmp/m.bin', 'wb').write(g(url))
-        subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', '/tmp/m.bin', '-vn', '-t', '200', '-af', 'loudnorm=I=-18:TP=-2,afade=t=in:d=0.4', '-ac', '2', '-ar', '44100', '-c:a', 'libvorbis', '-q:a', '1.5', out], check=True)
+        subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', '/tmp/m.bin', '-vn', '-t', '200', '-af', 'loudnorm=I=-21:TP=-3:LRA=9,afade=t=in:d=1.2', '-ac', '2', '-ar', '44100', '-c:a', 'libvorbis', '-q:a', '1.5', out], check=True)
         CR.append(f'{title} — {author}, CC0')
         print('## music', name, os.path.getsize(out) >> 10, 'KB')
         return True
@@ -24,8 +26,10 @@ def save(url, name, title, author):
         return False
 
 
-for cat, pages in {'calm': ['snowfall', 'next-to-you', 'the-field-of-dreams', 'tragic-ambient-main-menu', 'mysterious-ambience-song21'],
-                   'beat': ['battle-theme-a', 'fast-fight-battle-music', 'cyberpunk-moonlight-sonata', 'bossa-nova', 'loading-screen-loop', 'menu-music']}.items():
+for cat, pages in {'ruins': ['village-ruins', 'laments-of-the-war', 'at-the-end-of-hope', 'bleeding-out', 'sad-orchestral-theme', 'emptycity-background-music', 'long-winter'],
+                   'guitar': ['etirwer', 'in-the-middle-of-nowhere', 'sunset-plains', 'small-things', 'dark-forest-theme'],
+                   'lofi': ['chill-lofi-inspired', 'lofi-hip-hop', 'lofi-again', 'broken-glimmers', 'lofi-compilation'],
+                   'piano': ['sadness', 'eye-of-the-storm', 'emotional-piano-loop', 'snowfall', 'calm-piano-1-vaporware', 'next-to-you']}.items():
     n = 0
     for p in pages:
         try:
@@ -39,19 +43,6 @@ for cat, pages in {'calm': ['snowfall', 'next-to-you', 'the-field-of-dreams', 't
         if 'CC0' not in lic or not files:
             print('## music skip', p, lic, len(files))
             continue
-        if n < 4 and save(files[0], f'{cat}_{n}', p.replace('-', ' '), au.group(1) if au else 'OpenGameArt'):
+        if n < 5 and save(files[0], f'{cat}_{n}', p.replace('-', ' '), au.group(1) if au else 'OpenGameArt'):
             n += 1
-n = 0
-for item, pat, au in (('OpenGoldbergVariations', r'\.(mp3|ogg)$', 'Kimiko Ishizaka'), ('musopen-chopin', r'(Nocturne|Prelude|Waltz|Ballade).*\.(mp3|ogg)$', 'Musopen')):
-    try:
-        m = json.loads(g('https://archive.org/metadata/' + item))
-        assert 'zero/1.0' in m['metadata'].get('licenseurl', '')
-        k = 0
-        for f in m['files']:
-            if re.search(pat, f['name']) and k < 2 and int(f.get('size', 0)) < 3e7:
-                if save(f"https://archive.org/download/{item}/{urllib.parse.quote(f['name'])}", f'classic_{n}', f.get('title') or f['name'], au):
-                    n += 1
-                    k += 1
-    except Exception as e:
-        print('## music', item, e)
 open('assets/music/credits.txt', 'w').write('\n'.join(CR) + '\n')

@@ -22,7 +22,7 @@ jobs:
           grep -E "^##|Error" out.log > out/info.txt; cat out/info.txt; /usr/bin/python3 tools/sheet.py
           if [ ! -f assets/voice/edge.ogg ]; then sudo apt-get install -y -qq ffmpeg >/dev/null; pip install -q 'piper-tts>=1.3'; mkdir -p vo; python3 -m piper.download_voices --data-dir vo ru_RU-dmitri-medium ru_RU-denis-medium; python3 tools/voice.py; fi
           if [ -f out/fpv_0.png ]; then /usr/bin/python3 tools/icon.py; fi
-          if [ ! -f assets/music/credits.txt ]; then which ffmpeg >/dev/null || sudo apt-get install -y -qq ffmpeg >/dev/null; python3 tools/music.py | tee -a out/info.txt; fi
+          if [ ! -f assets/music/ruins_0.ogg ]; then which ffmpeg >/dev/null || sudo apt-get install -y -qq ffmpeg >/dev/null; python3 tools/music.py | tee -a out/info.txt; fi
           mkdir -p assets/tex assets/sky; cp raw/ph/tex/*.jpg assets/tex/; cp raw/ph/sky/*.hdr assets/sky/; rm -f assets/tex/*_arm.jpg
           du -sh assets/*
         env: {ONLY: "${{ inputs.only }}"}

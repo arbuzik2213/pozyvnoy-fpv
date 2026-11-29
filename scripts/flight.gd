@@ -342,7 +342,6 @@ func _make_hud() -> void:
 	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
 	# кнопки столбиками в средней трети экрана: там OSD пустой
 	_btn("Меню", Vector2(12, 176), false, func() -> void: _finish("Вылет окончен", kills > 0))
-	_btn("Радио", Vector2(12, 360), false, _toggle_radio)
 	_btn("Рация", Vector2(12, 230), false, func() -> void: _radio.visible = not _radio.visible)
 	_take = _btn("Взлёт", Vector2(12, 176), true, func() -> void:
 		drone.takeoff()
@@ -380,14 +379,6 @@ func _make_hud() -> void:
 			f.call())
 		b.custom_minimum_size = Vector2(170, 44)
 		_radio.add_child(b)
-
-var _dialbox: Control
-func _toggle_radio() -> void:
-	if is_instance_valid(_dialbox):
-		_dialbox.queue_free()
-		return
-	_dialbox = Ui.radio_panel(func() -> void: _dialbox.queue_free())
-	_hud.add_child(_dialbox)
 
 func _btn(t: String, p: Vector2, right: bool, f: Callable) -> Button:
 	var b := Ui.button(t, f)
