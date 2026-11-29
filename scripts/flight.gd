@@ -756,7 +756,7 @@ func _autotest() -> void:
 		# лёгкий режим: взлёт, вперёд, стоп
 		drone.takeoff()
 		sticks.set_process(false)
-		for step in [["hover", Vector4(0, 0, 0, 0.5), 4.0], ["fwd", Vector4(0, 1, 0, 0.5), 4.0], ["stop", Vector4(0, 0, 0, 0.5), 3.5], ["turn", Vector4(0, 0, 1, 0.7), 2.0]]:
+		for step in [["hover", Vector4(0, 0, 0, 0.5), 4.0], ["up", Vector4(0, 0, 0, 1.0), 3.5], ["fwd", Vector4(0, 1, 0, 0.5), 4.0], ["stop", Vector4(0, 0, 0, 0.5), 3.5], ["turn", Vector4(0, 0, 1, 0.7), 2.0]]:
 			sticks.out = step[1]
 			await get_tree().create_timer(step[2]).timeout
 			printerr("PHYS ", step[0], " alt ", drone.global_position.y - world.home.y, " v ", drone.linear_velocity.length(), " up ", drone.global_transform.basis.y.y, " A ", drone.amps, " yaw ", drone.angular_velocity.y, " alive ", drone.alive)
