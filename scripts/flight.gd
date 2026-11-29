@@ -77,6 +77,8 @@ func _ready() -> void:
 	lo.step("Расставляю людей и технику", 0.88)
 	for i in 3:
 		await get_tree().process_frame
+	if Game.autotest == "clear":
+		await _snap("loading")
 	_build()
 	lo.step("Расставляю людей и технику", 1.0)
 	for i in 4:
@@ -821,7 +823,10 @@ func _autotest() -> void:
 		drone.takeoff()
 		await get_tree().create_timer(2.5).timeout
 		sticks.out = Vector4(0, 0, 0, 0.0)
-		await get_tree().create_timer(1.6).timeout
+		for q in 40:
+			await get_tree().create_timer(0.2).timeout
+			if not drone.alive or not drone.armed:
+				break
 		printerr("PHYS slam alive ", drone.alive, " left ", drones_left)
 		if not drone.alive:
 			_spawn_drone()
