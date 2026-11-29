@@ -11,6 +11,7 @@ var _cards := {}
 var _info: Label
 
 func _ready() -> void:
+	Game.apply_video(true)
 	_room()
 	_make_ui()
 	if not Game.last_result.is_empty():
@@ -414,6 +415,12 @@ func _options() -> void:
 		Ui.row(tr("Графика: %s") % tr(["Экономно", "Нормально", "Красиво"][Game.quality]), "", false, func() -> void:
 		Game.quality = (Game.quality + 1) % 3
 		_options()))
+	two.call(Ui.button(tr("Частота: %d кадров") % [30, 45, 60][Game.fps_cap], func() -> void:
+		Game.fps_cap = (Game.fps_cap + 1) % 3
+		_options()),
+		Ui.button(tr("Счётчик FPS: да") if Game.show_fps else tr("Счётчик FPS: нет"), func() -> void:
+		Game.show_fps = not Game.show_fps
+		_options()))
 	v.add_child(Ui.button(tr("Язык: Русский"), func() -> void:
 		Game.lang = "en" if Game.lang == "ru" else "ru"
 		Lang.apply(Game.lang)
@@ -430,7 +437,7 @@ func _options() -> void:
 		sl.step = 0.05
 		sl.value = Game.get(a[1])
 		sl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		sl.custom_minimum_size = Vector2(0, 40)
+		sl.custom_minimum_size = Vector2(0, 32)
 		sl.add_theme_stylebox_override("slider", Ui.box(Color(0.2, 0.2, 0.17), Ui.LINE, 0, 8))
 		sl.add_theme_stylebox_override("grabber_area", Ui.box(Ui.ACC, Ui.ACC, 0, 8))
 		sl.add_theme_stylebox_override("grabber_area_highlight", Ui.box(Ui.ACC, Ui.ACC, 0, 8))

@@ -121,6 +121,109 @@ def place(o, yaw=0, size=None, axis=1, scale=None, ground=0.0):
     put(o, a)
 
 
+def atlas(o, px=1024):
+    """Все материалы модели в одну текстуру: один вызов отрисовки вместо двадцати."""
+    me = o.data
+    mats = list(me.materials)
+    used = sorted({p.material_index for p in me.polygons})
+    if len(used) < 2:
+        return
+    if not me.uv_layers:
+        me.uv_layers.new(name='UVMap')
+    uvl = me.uv_layers.active or me.uv_layers[0]
+    uv = np.empty(len(me.loops) * 2)
+    uvl.data.foreach_get('uv', uv)
+    uv = uv.reshape(-1, 2)
+    pm = np.empty(len(me.polygons), dtype=np.int32)
+    me.polygons.foreach_get('material_index', pm)
+    ls = np.empty(len(me.polygons), dtype=np.int32)
+    me.polygons.foreach_get('loop_start', ls)
+    lt = np.empty(len(me.polygons), dtype=np.int32)
+    me.polygons.foreach_get('loop_total', lt)
+    lm = np.empty(len(me.loops), dtype=np.int32)
+    for i in range(len(pm)):
+        sl = slice(ls[i], ls[i] + lt[i])
+        lm[sl] = pm[i]
+        uv[sl] -= np.floor(uv[sl].mean(0) + 1e-6)
+    info = {}
+    for k in used:
+        m = mats[k] if k < len(mats) else None
+        img, col, al, masked = None, (.5, .5, .5), 1.0, False
+        if m and m.use_nodes:
+            for nd in m.node_tree.nodes:
+                if nd.type == 'BSDF_PRINCIPLED':
+                    col = tuple(nd.inputs['Base Color'].default_value[:3])
+                    al = nd.inputs['Alpha'].default_value
+                    if nd.inputs['Base Color'].links:
+                        n = nd.inputs['Base Color'].links[0].from_node
+                        while n and n.type != 'TEX_IMAGE':
+                            q = [i.links[0].from_node for i in n.inputs if i.links]
+                            n = q[0] if q else None
+                        img = n.image if n and n.image and n.image.size[0] else None
+                        masked = bool(nd.inputs['Alpha'].links)
+        if img is not None:
+            u = uv[lm == k]
+            if len(u) and (u.min() < -.12 or u.max() > 1.12):
+                print('## atlas tiling', o.name, m.name, u.min(), u.max())
+                if u.min() < -1.2 or u.max() > 2.2:
+                    return
+                uv[lm == k] = np.clip(u, 0, 1)
+        if al < .6:
+            col, img = (.015, .018, .022), None
+        info[k] = (img, col, masked)
+    n = math.ceil(math.sqrt(len(used)))
+    T = px // n
+    A = np.ones((px, px, 4), dtype=np.float32)
+    for j, k in enumerate(used):
+        img, col, masked = info[k]
+        x, y = j % n, j // n
+        if img is not None:
+            w, h = img.size
+            a = np.array(img.pixels[:], dtype=np.float32).reshape(h, w, -1)
+            st = max(1, int(min(w, h) / T / 2))
+            iy = (np.arange(T) * h // T)
+            ix = (np.arange(T) * w // T)
+            t = a[iy][:, ix]
+            if st > 1:
+                t = (t + a[np.minimum(iy + st, h - 1)][:, ix] + a[iy][:, np.minimum(ix + st, w - 1)] + a[np.minimum(iy + st, h - 1)][:, np.minimum(ix + st, w - 1)]) / 4
+            t = t[:, :, :4] if t.shape[2] >= 4 else np.dstack([t[:, :, :3], np.ones((T, T))])
+            if not masked:
+                t[:, :, 3] = 1
+            A[y * T:y * T + T, x * T:x * T + T] = t
+            s_ = lm == k
+            pad = 1.5 / T
+            uv[s_] = (np.array([x, y]) + pad + np.clip(uv[s_], 0, 1) * (1 - 2 * pad)) * T / px
+        else:
+            c = [(12.92 * v if v <= .0031308 else 1.055 * v ** (1 / 2.4) - .055) for v in col]
+            A[y * T:y * T + T, x * T:x * T + T, :3] = c
+            uv[lm == k] = (np.array([x, y]) + .5) * T / px
+    uvl.data.foreach_set('uv', uv.reshape(-1))
+    for l in [l for l in me.uv_layers if l.name != uvl.name]:
+        me.uv_layers.remove(l)
+    im = bpy.data.images.new('atlas', px, px, alpha=True)
+    im.pixels[:] = A.reshape(-1)
+    im.pack()
+    hasmask = any(v[2] for v in info.values())
+    m = bpy.data.materials.new('atlas')
+    m.use_nodes = True
+    b = m.node_tree.nodes['Principled BSDF']
+    b.inputs['Roughness'].default_value = .82
+    t = m.node_tree.nodes.new('ShaderNodeTexImage')
+    t.image = im
+    m.node_tree.links.new(t.outputs[0], b.inputs['Base Color'])
+    if hasmask:
+        r = m.node_tree.nodes.new('ShaderNodeMath')
+        r.operation = 'GREATER_THAN'
+        r.inputs[1].default_value = .5
+        m.node_tree.links.new(t.outputs[1], r.inputs[0])
+        m.node_tree.links.new(r.outputs[0], b.inputs['Alpha'])
+    me.materials.clear()
+    me.materials.append(m)
+    for p in me.polygons:
+        p.material_index = 0
+    print('## atlas', len(used), '-> 1', 'mask' if hasmask else '')
+
+
 def images(px):
     for im in bpy.data.images:
         if im.size[0] > px or im.size[1] > px:
@@ -248,7 +351,9 @@ def simple(n, src, yaw=0, size=None, axis=1, scale=None, n_tri=9000, px=512, dro
     place(o, yaw, size, axis, scale, sink)
     if camo:
         paint(o, *camo)
-    export(n, o, px)
+    else:
+        atlas(o, max(px, 512))
+    export(n, o, max(px, 512) if len(o.data.materials) == 1 else px)
     render(n, [o])
 
 
@@ -280,7 +385,7 @@ def t72():
     H = a[:, 2].max()
     cut(o, lambda v: not (v.z < .16 * H and (abs(v.x) > 1.9 or abs(v.y) > 3.6)))
     print('## t72 size', np.ptp(co(o), axis=0))
-    decimate(o, 18000)
+    decimate(o, 11000)
     place(o, 0, size=9.5, ground=4)
     export('t72', o, 1024)
     render('t72', [o])
@@ -329,6 +434,7 @@ def kamaz():
             parts.append(w)
     o = join(parts)
     place(o, 0, scale=1)
+    atlas(o, 256)
     export('kamaz', o)
     render('kamaz', [o])
 
@@ -363,7 +469,7 @@ def wreck2():
     z = a[:, 2]
     c = a[z > z.min() + .55 * np.ptp(z)][:, :2].mean(0)
     cut(o, lambda v: math.hypot((v.x - c[0]) / 8.2, (v.y - c[1]) / 6.2) < 1 + .12 * noise.noise(Vector(v) * .9))
-    decimate(o, 13000)
+    decimate(o, 6000)
     place(o, 0, scale=.55, ground=8)
     export('wreck2', o, 1024)
     render('wreck2', [o])
@@ -913,7 +1019,7 @@ def person(n, src, H, rigged, flip=False, gun=False, n_tri=7000, rider=False):
         for x in [x for x in bpy.context.scene.objects if x not in before and x.type == 'MESH' and x not in new]:
             bpy.data.objects.remove(x)
         g = join(new)
-        decimate(g, 1500)
+        decimate(g, 900)
         # начало координат в рукоятке, ствол +Y -> вперёд (-Y человека)
         a = (co(g) - np.array([-.8, -15.5, -8.0])) * .01
         a[:, 0] *= -1
@@ -931,34 +1037,35 @@ def person(n, src, H, rigged, flip=False, gun=False, n_tri=7000, rider=False):
         for i, fr in enumerate((1, 9)):
             pose(fr)
             render(f'{n}_{clip}', [o], eye=Vector((-.9, -1, .25)), w=300, h=300, path=f'out/{n}_{clip}_{i}.png')
+    atlas(o, 1024)
     setact(arm, done['Ride' if rider else 'Idle'])
     pose(1)
     for x in list(bpy.context.scene.objects):
         if x not in (o, arm):
             bpy.data.objects.remove(x)
-    export(n, None, 512, anim=True)
+    export(n, None, 1024, anim=True)
 
 
 JOBS = [
     ('t72', t72), ('kamaz', kamaz), ('uaz', uaz), ('sandbags', sandbags), ('antenna', antenna), ('grass', grass),
-    ('t80', lambda: simple('t80', 't80', 0, 9.6, n_tri=16000, camo=GREEN)),
-    ('btr70', lambda: simple('btr70', 'btr70', 90, 7.5, n_tri=13000, camo=GREEN)),
-    ('mtlb', lambda: simple('mtlb', 'mtlb', -90, 6.4, n_tri=13000, camo=SAND)),
-    ('btr80', lambda: simple('btr80', 'btr80', 180, 7.6, n_tri=13000, px=256)),
+    ('t80', lambda: simple('t80', 't80', 0, 9.6, n_tri=10000, camo=GREEN)),
+    ('btr70', lambda: simple('btr70', 'btr70', 90, 7.5, n_tri=8500, camo=GREEN)),
+    ('mtlb', lambda: simple('mtlb', 'mtlb', -90, 6.4, n_tri=8500, camo=SAND)),
+    ('btr80', lambda: simple('btr80', 'btr80', 180, 7.6, n_tri=9000, px=1024)),
     ('m777', lambda: simple('m777', 'm777', -90, 9.5, n_tri=9000, camo=SAND)),
-    ('vaz', lambda: simple('vaz', 'vaz', 180, 4.1, n_tri=7000)),
-    ('lada', lambda: simple('lada', 'lada', 180, 4.1, n_tri=7000)),
+    ('vaz', lambda: simple('vaz', 'vaz', 180, 4.1, n_tri=4500, px=1024)),
+    ('lada', lambda: simple('lada', 'lada', 180, 4.1, n_tri=4500, px=1024)),
     ('covered_car', lambda: simple('covered_car', 'covered_car', 180, 4.4, n_tri=3500)),
     ('chicken', lambda: simple('chicken', 'chicken', 90, .42, axis=1, n_tri=2200, px=256)),
-    ('house_scan', lambda: simple('house_scan', 'house_scan', 0, scale=1.35, n_tri=9000, px=1024)),
-    ('house_wood', lambda: simple('house_wood', 'house_wood', 0, scale=.0105, n_tri=6000, drop=('Material__251',))),
-    ('house_old', lambda: simple('house_old', 'house_old', 0, scale=1.1, n_tri=7000, drop=('trees', 'fences', 'ground_tile', 'rock'))),
+    ('house_scan', lambda: simple('house_scan', 'house_scan', 0, scale=1.35, n_tri=3800, px=1024)),
+    ('house_wood', lambda: simple('house_wood', 'house_wood', 0, scale=.0105, n_tri=4200, px=1024, drop=('Material__251',))),
+    ('house_old', lambda: simple('house_old', 'house_old', 0, scale=1.1, n_tri=4200, px=1024, drop=('trees', 'fences', 'ground_tile', 'rock'))),
     ('ruin_small', lambda: simple('ruin_small', 'ruin_small', 0, scale=4.2, n_tri=3400, px=1024)),
-    ('ruin_wall', lambda: simple('ruin_wall', 'ruin_wall', 0, scale=1.2, n_tri=9000, px=1024)),
+    ('ruin_wall', lambda: simple('ruin_wall', 'ruin_wall', 0, scale=1.2, n_tri=4500, px=1024)),
     ('wreck2', wreck2),
     ('crate', lambda: simple('crate', 'crate', 0, 1.1, axis=0, n_tri=1100, px=512)),
     ('crate2', lambda: simple('crate2', 'wooden_military_crate', 0, 1.2, axis=0, n_tri=1200)),
-    ('generator', lambda: simple('generator', 'portable_generator', 0, 1.0, axis=0, n_tri=3000)),
+    ('generator', lambda: simple('generator', 'portable_generator', 0, 1.0, axis=0, n_tri=900)),
     ('barrier', lambda: simple('barrier', 'concrete_road_barrier', 0, 2.2, axis=0, n_tri=700)),
     ('tyre', lambda: simple('tyre', 'old_tyre', 0, .9, axis=0, n_tri=700, px=256)),
     ('jerrycan', lambda: simple('jerrycan', 'metal_jerrycan_green', 0, .5, axis=2, n_tri=1500, px=256)),
@@ -973,7 +1080,7 @@ JOBS = [
     ('atv', lambda: simple('atv', 'atv', 180, 2.1, n_tri=6000, army=True)),
     ('pickup', lambda: simple('pickup', 'pickup', 180, 4.8, n_tri=9000, px=1024, army=True)),
     ('pickup_red', lambda: simple('pickup_red', 'pickup', 180, 4.8, n_tri=9000, px=1024)),
-    ('bus', lambda: simple('bus', 'bus', 0, 9.5, n_tri=9000)),
+    ('bus', lambda: simple('bus', 'bus', 0, 9.5, n_tri=5000, px=1024)),
     ('headset', lambda: simple('headset', 'headset', 0, .2, axis=0, n_tri=4000)),
     ('ak', lambda: simple('ak', 'ak', 0, .94, n_tri=4000)),
     ('birch_a', lambda: tree('birch_a', 'birch', ('birch-1',), 13)),
@@ -982,14 +1089,14 @@ JOBS = [
     ('pine_a', lambda: tree('pine_a', 'pines', ('Cylinder.001',), 15)),
     ('shrub_a', lambda: shrub('shrub_a', 'shrub_01', 1.3, 900)),
     ('shrub_b', lambda: shrub('shrub_b', 'shrub_03', 1.0, 900)),
-    ('sol_ua', lambda: person('sol_ua', 'sol_ua', 1.82, True, gun=True)),
-    ('sol_ru', lambda: person('sol_ru', 'sol_ru', 1.82, True, gun=True)),
-    ('rider_ua', lambda: person('rider_ua', 'sol_ua', 1.82, True, rider=True, n_tri=6000)),
-    ('rider_ru', lambda: person('rider_ru', 'sol_ru', 1.82, True, rider=True, n_tri=6000)),
+    ('sol_ua', lambda: person('sol_ua', 'sol_ua', 1.82, True, gun=True, n_tri=5200)),
+    ('sol_ru', lambda: person('sol_ru', 'sol_ru', 1.82, True, gun=True, n_tri=5200)),
+    ('rider_ua', lambda: person('rider_ua', 'sol_ua', 1.82, True, rider=True, n_tri=3800)),
+    ('rider_ru', lambda: person('rider_ru', 'sol_ru', 1.82, True, rider=True, n_tri=3800)),
     ('fpv', fpv),
-    ('civ_f', lambda: person('civ_f', 'civ_f', 1.70, False)),
-    ('civ_w', lambda: person('civ_w', 'civ_w', 1.78, False)),
-    ('civ_m', lambda: person('civ_m', 'civ_m', 1.78, False, flip=True)),
+    ('civ_f', lambda: person('civ_f', 'civ_f', 1.70, False, n_tri=4200)),
+    ('civ_w', lambda: person('civ_w', 'civ_w', 1.78, False, n_tri=4200)),
+    ('civ_m', lambda: person('civ_m', 'civ_m', 1.78, False, flip=True, n_tri=4200)),
 ]
 only = [x for x in os.environ.get('ONLY', '').replace(',', ' ').split() if x]
 for n, f in JOBS:

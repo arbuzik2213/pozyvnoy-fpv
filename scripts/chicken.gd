@@ -11,6 +11,7 @@ var _t := 0.0
 var _panic := 0.0
 var _hop := 0.0
 var _m: Node3D
+var acc := 0.0
 
 func setup(w: World, f: Node, p: Vector3) -> void:
 	world = w
@@ -26,7 +27,7 @@ func _ready() -> void:
 	for mi: MeshInstance3D in _m.find_children("*", "MeshInstance3D", true, false):
 		mi.visibility_range_end = 110.0
 
-func _process(dt: float) -> void:
+func tick(dt: float, _d: float) -> void:
 	_t += dt
 	_wait -= dt
 	_panic = maxf(_panic - dt, 0.0)

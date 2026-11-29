@@ -20,6 +20,15 @@ var lost_t := 0.0
 var drones_left := 1
 var kills := 0
 var marks := 0
+var vehicles: Array[Vehicle] = []
+var persons: Array[Person] = []
+var hens: Array[Chicken] = []
+var _frame := 0
+var _fps: Label
+var _conv := 20.0
+var _scale := 1.0
+var _fps_t := 0.0
+var _cpu := 0.0
 var score := 0
 var need := 0
 var civ_hit := 0
@@ -53,6 +62,7 @@ var _ready_done := false
 func _ready() -> void:
 	_w = Game.WEATHER[Game.weather]
 	_spec = Game.DRONES[Game.drone]
+	Game.apply_video(false)
 	drones_left = int(_spec["count"]) + int(Game.brig()["drones"])
 	var lo := Loading.new()
 	add_child(lo)
@@ -99,7 +109,7 @@ func _build() -> void:
 	sound = Sound.new()
 	add_child(sound)
 	cam = Camera3D.new()
-	cam.far = 2600.0
+	cam.far = 2200.0
 	cam.near = 0.06
 	cam.keep_aspect = Camera3D.KEEP_HEIGHT
 	add_child(cam)
@@ -147,9 +157,9 @@ func _environment() -> void:
 	sun.light_energy = float(_w["sun"])
 	sun.light_color = Color(1.0, 0.78, 0.60) if Game.weather == "dusk" else Color(1.0, 0.95, 0.87)
 	sun.rotation_degrees = Vector3(-9 if Game.weather == "dusk" else -46, 38, 0)
-	sun.shadow_enabled = Game.weather in ["clear", "dusk", "windy"]
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	sun.directional_shadow_max_distance = [45.0, 80.0, 160.0][clampi(Game.quality, 0, 2)]
+	sun.shadow_enabled = Game.quality > 0 and Game.weather in ["clear", "dusk", "windy"]
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL if Game.quality < 2 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.directional_shadow_max_distance = [40.0, 55.0, 130.0][clampi(Game.quality, 0, 2)]
 	sun.shadow_bias = 0.06
 	add_child(sun)
 
@@ -159,6 +169,7 @@ func _veh(k: String, path: PackedVector2Array, i: int, dir := 1, lane := 0.0, te
 	v.setup(world, self, k, path, i, dir)
 	v.lane = lane
 	add_child(v)
+	vehicles.append(v)
 	if path.size() > 1:
 		var a := path[clampi(i, 0, path.size() - 2)]
 		var b := path[clampi(i, 0, path.size() - 2) + 1]
@@ -170,6 +181,7 @@ func _person(role: String, model: String, p: Vector2, roam := 16.0) -> Person:
 	n.setup(world, self, role, model, world.on(p.x, p.y))
 	n.roam = roam
 	add_child(n)
+	persons.append(n)
 	return n
 
 func _team(v: Vehicle, t: String) -> Vehicle:
@@ -183,13 +195,14 @@ func _spawn_units() -> void:
 	var own := Game.side
 	var none := PackedVector2Array()
 	var heavy := {"ru": ["t80", "btr80", "mtlb", "kamaz", "t72"], "ua": ["t72", "btr70", "mtlb", "kamaz", "btr80"]}
-	# колонны на трёх дорогах
-	for k in 3:
-		var rd: PackedVector2Array = world.roads[[0, 2, 3][k]]
-		for i in 3:
-			_veh(heavy[foe][(i + k) % 5], rd, rd.size() - 6 - i * 3, -1, 4.0, foe)
+	# колонны: бронетехника, снабжение, мотогруппа
+	for k in 4:
+		_column(k, k, 5, true)
+	_column(2, 1, 4, false, 30)
+	_column(0, 2, 5, false, int(world.road.size() * 0.75))
+	_column(1, 0, 4, false, int(world.roads[1].size() * 0.8))
 	# питбайки, мотоциклы, квадроциклы, пикапы
-	var light := ["pitbike", "moto", "atv", "pickup", "pitbike", "uaz", "moto", "pitbike"]
+	var light := ["pitbike", "moto", "atv", "pickup"]
 	for i in light.size():
 		var rd: PackedVector2Array = world.roads[i % 4]
 		_veh(light[i], rd, int(rd.size() * (0.35 + 0.07 * i)) % rd.size(), 1 if i % 2 == 0 else -1, 0.0 if i % 2 == 0 else 4.0, foe)
@@ -198,7 +211,7 @@ func _spawn_units() -> void:
 	for bi in world.bases.size():
 		var base := Vector2(world.bases[bi].x, world.bases[bi].z)
 		for i in park.size():
-			if bi == 2 and i == 3:
+			if bi > 1 and i in [3, 6, 7]:
 				continue
 			var a := TAU * i / park.size() + 0.35 + bi
 			var v := _veh(park[i], none, 0, 1, 0.0, foe)
@@ -206,7 +219,7 @@ func _spawn_units() -> void:
 			v.position = world.on(base.x + cos(a) * d, base.y + sin(a) * d)
 			v.rotation.y = a * 2.0
 			v._settle(1.0)
-		for i in [5, 8, 11][clampi(Game.quality, 0, 2)]:
+		for i in [6, 8, 11][clampi(Game.quality, 0, 2)] - (3 if bi > 2 else 0):
 			var a := r.randf() * TAU
 			_person("soldier", "sol_" + foe, base + Vector2(cos(a), sin(a)) * r.randf_range(8, 80), 14.0)
 	# посты и пехота в окопах
@@ -244,6 +257,7 @@ func _spawn_units() -> void:
 		var p := world.center + Vector2(r.randf_range(-75, 75), r.randf_range(-75, 75))
 		c.setup(world, self, world.on(p.x, p.y))
 		add_child(c)
+		hens.append(c)
 
 func _spawn_drone() -> void:
 	if is_instance_valid(drone):
@@ -313,6 +327,11 @@ func _make_hud() -> void:
 	_goal.add_theme_constant_override("outline_size", 5)
 	_goal.position = Vector2(16, 290)
 	_hud.add_child(_goal)
+	_fps = Ui.label("", 13, Color(0.6, 0.95, 0.6))
+	_fps.position = Vector2(14, 2)
+	_fps.visible = Game.show_fps
+	_hud.add_child(_fps)
+	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
 	# кнопки столбиками в средней трети экрана: там OSD пустой
 	_btn("Меню", Vector2(12, 176), false, func() -> void: _finish("Вылет окончен", kills > 0))
 	_btn("Рация", Vector2(12, 230), false, func() -> void: _radio.visible = not _radio.visible)
@@ -405,7 +424,7 @@ func _where(p: Vector3) -> String:
 
 func _near(only := "") -> Vehicle:
 	var best: Vehicle = null
-	for v: Vehicle in get_tree().get_nodes_in_group("vehicle"):
+	for v in vehicles:
 		if not v.dead and v.enemy and (only == "" or v.kind == only):
 			if best == null or v.global_position.distance_to(drone.global_position) < best.global_position.distance_to(drone.global_position):
 				best = v
@@ -586,7 +605,7 @@ func _link(dt: float) -> void:
 		q += clampf(0.10 + depth / 900.0, 0.0, 0.42) * clampf(d / 500.0, 0.15, 1.0)
 	q += float(_w["rain"]) * 0.05 * d / RANGE
 	jam = 0.0
-	for v in get_tree().get_nodes_in_group("vehicle"):
+	for v in vehicles:
 		if v.kind == "rab" and not v.dead:
 			jam = maxf(jam, 1.0 - v.global_position.distance_to(p) / JAM_R)
 	q += jam * 0.42
@@ -631,9 +650,89 @@ func _physics_process(dt: float) -> void:
 			_falling.remove_at(i)
 			_explode(b if r.is_empty() else r["position"], float(_spec["power"]), r.get("collider"), Vector3.DOWN)
 
+## Боты обновляются тем реже, чем дальше от дрона. Дальние разложены по кадрам.
+func _tick_all(dt: float) -> void:
+	_frame += 1
+	var eye := drone.global_position
+	var i := 0
+	for v in vehicles:
+		i += 1
+		v.acc += dt
+		if v.dead:
+			continue
+		var d := v.global_position.distance_to(eye)
+		if d < 160.0 or (d < 420.0 and (i + _frame) % 4 == 0) or ((i + _frame) % 16 == 0):
+			v.tick(minf(v.acc, 0.5), d)
+			v.acc = 0.0
+	for p in persons:
+		i += 1
+		p.acc += dt
+		var d := p.global_position.distance_to(eye)
+		if d < 70.0 or (d < 200.0 and (i + _frame) % 3 == 0) or ((i + _frame) % 24 == 0):
+			p.tick(minf(p.acc, 0.6), d)
+			p.acc = 0.0
+	for h in hens:
+		i += 1
+		if is_instance_valid(h):
+			h.acc += dt
+			var d := h.global_position.distance_to(eye)
+			h.visible = d < 90.0
+			if d < 90.0 and (d < 35.0 or (i + _frame) % 3 == 0):
+				h.tick(minf(h.acc, 0.2), d)
+				h.acc = 0.0
+
+## Подстройка разрешения 3D под частоту: сначала падает чёткость, а не кадры.
+func _perf(dt: float) -> void:
+	_fps_t += dt
+	if _fps_t < 1.0:
+		return
+	_fps_t = 0.0
+	var f := Engine.get_frames_per_second()
+	var cap := float(Engine.max_fps)
+	var base: float = [0.55, 0.7, 0.9][Game.quality]
+	if f < cap * 0.8:
+		_scale = maxf(_scale - 0.1, 0.5)
+	elif f > cap * 0.95:
+		_scale = minf(_scale + 0.03, 1.0)
+	get_viewport().scaling_3d_scale = base * _scale
+	if _fps and Game.show_fps:
+		var rid := get_viewport().get_viewport_rid()
+		_fps.text = "%d FPS  CPU %.1f  PHYS %.1f  GPU %.1f  DRAW %d  TRI %dk  x%.2f" % [int(f), Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0,
+			RenderingServer.viewport_get_measured_render_time_gpu(rid), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), int(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME) / 1000.0), get_viewport().scaling_3d_scale]
+
+## Новые колонны выходят на дороги, пока идёт вылет.
+func _convoys(dt: float) -> void:
+	_conv -= dt
+	if _conv > 0.0:
+		return
+	_conv = 45.0
+	var alive := 0
+	for v in vehicles:
+		alive += int(v.enemy and not v.dead and v.path.size() > 1)
+	if alive < 26:
+		_column(randi() % world.roads.size(), randi() % 4, 4, true)
+
+func _column(road_i: int, kind: int, n: int, at_end: bool, start := 0) -> void:
+	var foe := Game.enemy()
+	var sets := [["btr80", "t80", "t72", "mtlb", "kamaz", "pickup"], ["kamaz", "kamaz", "uaz", "btr70", "kamaz", "pickup"], ["pitbike", "pitbike", "moto", "atv", "pitbike", "moto"], ["t80", "mtlb", "m_", "btr70", "uaz", "kamaz"]]
+	var rd: PackedVector2Array = world.roads[road_i]
+	for i in n:
+		var k: String = sets[kind][i % 6]
+		if k == "m_":
+			k = "t72"
+		var step := 1 if kind == 2 else 2
+		var idx := clampi((rd.size() - 4 - i * step) if at_end else start - i * step, 1, rd.size() - 2)
+		var v := _veh(k, rd, idx, -1 if at_end else 1, 4.0 if at_end else 0.0, foe)
+		# в колонне держат одну скорость
+		v.info = v.info.duplicate()
+		v.info["speed"] = 12.0 if kind == 2 else 7.5
+
 func _process(dt: float) -> void:
 	if not _ready_done or ended or not is_instance_valid(drone):
 		return
+	_tick_all(dt)
+	_perf(dt)
+	_convoys(dt)
 	if _dead_cam:
 		_rest -= dt
 		loss = lerpf(loss, 1.0, 1.0 - exp(-dt * 30.0))
@@ -729,7 +828,7 @@ func _snap(n: String) -> void:
 	await RenderingServer.frame_post_draw
 	DirAccess.make_dir_recursive_absolute("user://shots")
 	get_viewport().get_texture().get_image().save_png("user://shots/%s.png" % n)
-	printerr("SHOT ", n, " ms ", Time.get_ticks_msec() - t0, " fps ", Engine.get_frames_per_second(), " tris ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME), " draws ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME))
+	printerr("SHOT ", n, " cpu ", snappedf(Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, 0.1), " phys ", snappedf(Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0, 0.1),  " ms ", Time.get_ticks_msec() - t0, " fps ", Engine.get_frames_per_second(), " tris ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME), " draws ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME))
 
 func _look(p: Vector3, at: Vector3) -> void:
 	cam.global_position = p
@@ -743,6 +842,10 @@ func _autotest() -> void:
 	await get_tree().create_timer(0.5).timeout
 	_camera(1.0)
 	var id := Game.autotest
+	var ticker := func() -> void:
+		if is_instance_valid(drone):
+			_tick_all(get_process_delta_time())
+	get_tree().process_frame.connect(ticker)
 	if id == "clear":
 		for rr: Vehicle in get_tree().get_nodes_in_group("vehicle"):
 			rr.set_meta("k", rr.kind)
@@ -750,6 +853,13 @@ func _autotest() -> void:
 	_hud.visible = false
 	osd.visible = false
 	post.set_shader_parameter("recon", 1.0)
+	if id == "clear":
+		var us := 0
+		for q in 60:
+			var t1 := Time.get_ticks_usec()
+			_tick_all(0.022)
+			us += Time.get_ticks_usec() - t1
+		printerr("PHYS bots ", vehicles.size(), " veh ", persons.size(), " ppl, ms per frame ", us / 60000.0, " bodies ", Performance.get_monitor(Performance.PHYSICS_3D_ACTIVE_OBJECTS), " nodes ", Performance.get_monitor(Performance.OBJECT_NODE_COUNT))
 	var c3 := func(p: Vector2, y: float) -> Vector3: return world.on(p.x, p.y, y)
 	_look(world.bases[0] + Vector3(-48, 20, 56), world.bases[0])
 	await _snap(id + "_base")

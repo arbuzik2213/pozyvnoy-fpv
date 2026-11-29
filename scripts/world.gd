@@ -13,7 +13,7 @@ var height := PackedFloat32Array()
 var mix_img: Image
 var home := Vector3(-820, 0, 780)      # наша точка запуска
 var base := Vector3(560, 0, -520)      # база противника в поле
-var bases: Array[Vector3] = [Vector3(600, 0, -500), Vector3(650, 0, 600), Vector3(60, 0, -780)]
+var bases: Array[Vector3] = [Vector3(600, 0, -500), Vector3(650, 0, 600), Vector3(60, 0, -780), Vector3(330, 0, 720), Vector3(-760, 0, -280)]
 var roads: Array[PackedVector2Array] = []
 var road: PackedVector2Array = []      # главная дорога
 var street: PackedVector2Array = []
@@ -59,6 +59,7 @@ func build(rain: float) -> void:
 	_make_city()
 	_make_farm()
 	_make_poles()
+	_merge()
 	_lap("builds")
 	_make_trees()
 	_lap("trees")
@@ -105,7 +106,7 @@ func _layout() -> void:
 	var dir := Vector2(0.45, 0.89).normalized()
 	street = PackedVector2Array([center - dir * 260.0, center, center + dir * 260.0])
 	var cd := Vector2(0.8, -0.6)
-	city_street = PackedVector2Array([city - cd * 240.0, city, city + cd * 240.0])
+	city_street = PackedVector2Array([city - cd * 250.0, city, city + cd * 250.0])
 	# лоскуты полей
 	for gx in range(-4, 5):
 		for gz in range(-4, 5):
@@ -173,7 +174,7 @@ func _make_mix() -> void:
 	for i in 420:
 		var p := Vector2(rng.randf_range(-900, 900), rng.randf_range(-900, 900))
 		if i < 240:
-			p = Vector2(bases[i % 3].x, bases[i % 3].z).lerp([center, city][i % 2], rng.randf()) + Vector2(rng.randfn(0, 130), rng.randfn(0, 130))
+			p = Vector2(bases[i % 5].x, bases[i % 5].z).lerp([center, city][i % 2], rng.randf()) + Vector2(rng.randfn(0, 130), rng.randfn(0, 130))
 		_dab(p, rng.randf_range(2.5, 6.0), 3, 0.8)
 		_dab(p, rng.randf_range(4.0, 9.0), 1, 0.8)
 
@@ -324,6 +325,23 @@ func is_free(p: Vector2) -> bool:
 			return false
 	return true
 
+var _tb := {}
+var _ts: BoxShape3D
+## Стволы одного квадрата висят на одном теле: вместо тысяч узлов десятки.
+func _trunk(p: Vector3) -> void:
+	if _ts == null:
+		_ts = BoxShape3D.new()
+		_ts.size = Vector3(0.4, 6.5, 0.4)
+	var c := Vector2i(floori(p.x / 128.0), floori(p.z / 128.0))
+	if not _tb.has(c):
+		var b := StaticBody3D.new()
+		b.collision_layer = 1
+		add_child(b)
+		_tb[c] = b
+	var id: int = _tb[c].create_shape_owner(_tb[c])
+	_tb[c].shape_owner_set_transform(id, Transform3D(Basis.IDENTITY, p))
+	_tb[c].shape_owner_add_shape(id, _ts)
+
 ## Статичная коробка столкновений.
 func solid(pos: Vector3, size: Vector3, yaw := 0.0) -> void:
 	var b := StaticBody3D.new()
@@ -345,55 +363,104 @@ func put_solid(model: String, x: float, z: float, yaw := 0.0, sc := 1.0, shrink 
 	block(x, z, maxf(s.x, s.z) * 0.75)
 
 func _flush() -> void:
-	# MultiMesh кусками по 256 м: отсечение и дальность видимости
-	var far := {"grass": 42.0, "shrub_a": 75.0, "shrub_b": 75.0, "birch_a": 125.0, "birch_b": 125.0, "birch_c": 125.0, "pine_a": 125.0, "crate": 200.0, "sandbags": 260.0, "tyre": 150.0}
-	var q := [0.6, 1.0, 1.5][clampi(Game.quality, 0, 2)] as float
+	var q := clampi(Game.quality, 0, 2)
+	var tree_d: float = [55.0, 85.0, 130.0][q]
+	var far := {"grass": [22.0, 34.0, 55.0][q], "shrub_a": [40.0, 60.0, 95.0][q], "shrub_b": [40.0, 60.0, 95.0][q], "crate": 120.0, "sandbags": [140.0, 190.0, 260.0][q], "tyre": 90.0, "generator": 90.0, "barrier": 220.0, "jerrycan": 60.0}
 	for k in _inst:
 		var mesh := Mats.mesh(k)
 		if mesh == null:
 			continue
-		var cells := {}
-		var cs := 64.0 if k == "grass" else 128.0
-		for t: Transform3D in _inst[k]:
-			var c := Vector2i(floori(t.origin.x / cs), floori(t.origin.z / cs))
-			if not cells.has(c):
-				cells[c] = []
-			cells[c].append(t)
-		for c: Vector2i in cells:
-			var o := Vector3((c.x + 0.5) * cs, 0, (c.y + 0.5) * cs)
-			o.y = h(o.x, o.z)
-			var mm := MultiMesh.new()
-			mm.transform_format = MultiMesh.TRANSFORM_3D
-			mm.mesh = mesh
-			mm.instance_count = cells[c].size()
-			for i in mm.instance_count:
-				var t: Transform3D = cells[c][i]
-				t.origin -= o
-				mm.set_instance_transform(i, t)
-			var mi := MultiMeshInstance3D.new()
-			mi.multimesh = mm
-			mi.position = o
-			if far.has(k):
-				mi.visibility_range_end = far[k] * q + cs * 0.5
-				mi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
-			if k == "grass" or k.begins_with("shrub"):
-				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			add_child(mi)
-			# дальние деревья: плоские силуэты с рендера самой модели
-			if far.has(k) and ResourceLoader.exists("res://assets/models/%s_far.glb" % k):
-				var mf := MultiMesh.new()
-				mf.transform_format = MultiMesh.TRANSFORM_3D
-				mf.mesh = Mats.mesh(k + "_far")
-				mf.instance_count = mm.instance_count
-				for i in mm.instance_count:
-					mf.set_instance_transform(i, mm.get_instance_transform(i))
-				var fi := MultiMeshInstance3D.new()
-				fi.multimesh = mf
-				fi.position = o
-				fi.visibility_range_begin = far[k] * q + cs * 0.5
-				fi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-				add_child(fi)
+		var is_tree := ResourceLoader.exists("res://assets/models/%s_far.glb" % k)
+		var cs := 48.0 if k == "grass" else 64.0 if far.has(k) else 96.0 if is_tree else 192.0
+		var end: float = tree_d + cs * 0.72 if is_tree else far.get(k, 900.0) + cs * 0.72
+		_cells(k, mesh, cs, end, not (k == "grass" or k.begins_with("shrub") or (is_tree and q < 2)))
+		if is_tree:
+			_cells(k, Mats.mesh(k + "_far"), 512.0, 0.0, false)
 	_inst.clear()
+
+func _cells(k: String, mesh: Mesh, cs: float, end: float, shadow: bool) -> void:
+	var cells := {}
+	for t: Transform3D in _inst[k]:
+		var c := Vector2i(floori(t.origin.x / cs), floori(t.origin.z / cs))
+		if not cells.has(c):
+			cells[c] = []
+		cells[c].append(t)
+	for c: Vector2i in cells:
+		var o := Vector3((c.x + 0.5) * cs, 0, (c.y + 0.5) * cs)
+		o.y = h(o.x, o.z)
+		var list: Array = cells[c]
+		var buf := PackedFloat32Array()
+		buf.resize(list.size() * 12)
+		var i := 0
+		for t: Transform3D in list:
+			var b := t.basis
+			var p := t.origin - o
+			buf[i] = b.x.x
+			buf[i + 1] = b.y.x
+			buf[i + 2] = b.z.x
+			buf[i + 3] = p.x
+			buf[i + 4] = b.x.y
+			buf[i + 5] = b.y.y
+			buf[i + 6] = b.z.y
+			buf[i + 7] = p.y
+			buf[i + 8] = b.x.z
+			buf[i + 9] = b.y.z
+			buf[i + 10] = b.z.z
+			buf[i + 11] = p.z
+			i += 12
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = mesh
+		mm.instance_count = list.size()
+		mm.buffer = buf
+		var mi := MultiMeshInstance3D.new()
+		mi.multimesh = mm
+		mi.position = o
+		mi.visibility_range_end = end
+		if not shadow:
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(mi)
+
+# Мелочь (брёвна, столбы, заборы, брустверы) склеивается в крупные куски по материалу.
+var _bake := {}
+func stat(mesh: Mesh, m: Material, t: Transform3D) -> void:
+	var k := [m, Vector2i(floori(t.origin.x / 200.0), floori(t.origin.z / 200.0))]
+	if not _bake.has(k):
+		_bake[k] = []
+	_bake[k].append([mesh, t])
+
+func _merge() -> void:
+	for n in get_children():
+		_collect(n, n)
+	for k in _bake:
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for a in _bake[k]:
+			st.append_from(a[0], 0, a[1])
+		var mi := MeshInstance3D.new()
+		mi.mesh = st.commit()
+		mi.material_override = k[0]
+		mi.visibility_range_end = [420.0, 600.0, 900.0][Game.quality]
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if Game.quality < 2 else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		add_child(mi)
+	_bake.clear()
+
+func _collect(n: Node, top: Node) -> void:
+	if n is Khrush or n.has_meta("keep"):
+		return
+	for c in n.get_children():
+		_collect(c, top)
+	if n is MeshInstance3D and n.material_override != null and n.mesh != null:
+		if n.mesh is ArrayMesh and n.mesh.surface_get_primitive_type(0) != Mesh.PRIMITIVE_TRIANGLES:
+			return
+		var t: Transform3D = n.transform
+		var p := n.get_parent()
+		while p != self and p is Node3D:
+			t = p.transform * t
+			p = p.get_parent()
+		stat(n.mesh, n.material_override, t)
+		n.get_parent().remove_child(n)
+		n.queue_free()
 
 # ---------- объекты ----------
 func _make_home() -> void:
@@ -430,8 +497,82 @@ func _make_base() -> void:
 	for i in 6:
 		var a := i * 1.05 + 0.5
 		_dugout(on(base.x + cos(a) * 48.0, base.z + sin(a) * 48.0), -a)
+	_camp()
 	_trench(Vector2(base.x - 95, base.z + 60), Vector2(base.x + 10, base.z + 108))
 	_trench(Vector2(base.x - 110, base.z - 70), Vector2(base.x - 92, base.z + 20))
+
+func _part(p: Vector3, sz: Vector3, m: Material, yaw := 0.0, rot := Vector3.ZERO) -> void:
+	var b := BoxMesh.new()
+	b.size = sz
+	stat(b, m, Transform3D(Basis(Vector3.UP, yaw) * Basis.from_euler(rot), p))
+
+## Лагерь: палатки, контейнеры, вышка, габионы, навесы, ящики.
+func _camp() -> void:
+	var b := Vector2(base.x, base.z)
+	var cloth := Mats.flat(Color(0.16, 0.175, 0.10), 1.0)
+	var steel := Mats.world("corrugated_iron", 2.4, Color(0.42, 0.46, 0.36))
+	var rust := Mats.world("corrugated_iron", 2.4, Color(0.60, 0.42, 0.32))
+	var wood := Mats.world("brown_planks_03", 1.6)
+	var conc := Mats.world("concrete_wall_006", 2.4, Color(0.75, 0.73, 0.7))
+	var sand := Mats.flat(Color(0.36, 0.31, 0.22), 1.0)
+	for i in 4:
+		# палатка: призма
+		var a := i * 0.5 + 2.3
+		var p := b + Vector2.from_angle(a) * 46.0
+		var yaw := -a
+		var pm := PrismMesh.new()
+		pm.size = Vector3(5.2, 2.0, 8.0)
+		var o := on(p.x, p.y)
+		stat(pm, cloth, Transform3D(Basis(Vector3.UP, yaw), o + Vector3(0, 2.5, 0)))
+		_part(o + Vector3(0, 0.75, 0), Vector3(5.0, 1.5, 7.8), cloth, yaw)
+		_part(o + Basis(Vector3.UP, yaw) * Vector3(0, 0.9, 3.92), Vector3(1.4, 1.7, 0.05), Mats.flat(Color(0.02, 0.02, 0.02)), yaw)
+		solid(o + Vector3(0, 1.5, 0), Vector3(5.0, 3.0, 7.8), yaw)
+	for i in 5:
+		var p := b + Vector2(-34 + (i % 3) * 7.0, -44 + int(i / 3.0) * 3.2)
+		var y := 1.3
+		_part(on(p.x, p.y, y), Vector3(6.0, 2.6, 2.4), steel if i % 2 == 0 else rust, 0.12 * i)
+		solid(on(p.x, p.y, y), Vector3(6.0, 2.6, 2.4), 0.12 * i)
+	# вышка
+	for k in [0, 1]:
+		var p := b + Vector2.from_angle(0.6 + k * PI) * 66.0
+		var o := on(p.x, p.y)
+		for x in [-1.1, 1.1]:
+			for z in [-1.1, 1.1]:
+				_part(o + Vector3(x, 3.5, z), Vector3(0.2, 7.0, 0.2), wood)
+		for y in [2.2, 4.4]:
+			_part(o + Vector3(0, y, 1.1), Vector3(3.0, 0.12, 0.1), wood, 0.0, Vector3(0, 0, 0.7))
+			_part(o + Vector3(0, y, -1.1), Vector3(3.0, 0.12, 0.1), wood, 0.0, Vector3(0, 0, -0.7))
+		_part(o + Vector3(0, 6.9, 0), Vector3(3.0, 0.15, 3.0), wood)
+		for z in [-1.45, 1.45]:
+			_part(o + Vector3(0, 7.5, z), Vector3(3.0, 1.1, 0.08), wood)
+			_part(o + Vector3(z, 7.5, 0), Vector3(0.08, 1.1, 3.0), wood)
+		_part(o + Vector3(0, 9.4, 0), Vector3(3.6, 0.1, 3.6), rust, 0.0, Vector3(0.12, 0, 0))
+		for x in [-1.3, 1.3]:
+			_part(o + Vector3(x, 8.6, 0), Vector3(0.12, 1.6, 0.12), wood)
+		solid(o + Vector3(0, 4.7, 0), Vector3(2.6, 9.4, 2.6))
+	# габионы стеной вокруг штаба
+	for i in 22:
+		var a := TAU * i / 22.0
+		if i % 11 < 2:
+			continue
+		var p := b + Vector2.from_angle(a) * 15.0
+		_part(on(p.x, p.y, 0.7), Vector3(3.6, 1.5, 1.2), sand, -a + PI * 0.5)
+	# штаб: бетонная коробка
+	_part(on(b.x, b.y, 1.5), Vector3(9.0, 3.0, 6.5), conc)
+	_part(on(b.x, b.y, 3.1), Vector3(9.8, 0.3, 7.2), conc)
+	_part(on(b.x, b.y + 3.27, 1.1), Vector3(1.3, 2.2, 0.05), Mats.flat(Color(0.03, 0.03, 0.03)))
+	for x in [-3.0, 3.0]:
+		_part(on(b.x + x, b.y + 3.27, 1.8), Vector3(1.4, 0.7, 0.05), Mats.flat(Color(0.03, 0.03, 0.03)))
+	solid(on(b.x, b.y, 1.6), Vector3(9.0, 3.2, 6.5))
+	# навес для техники
+	for k in [-1, 1]:
+		var p := b + Vector2(40, 14 * k)
+		for x in [-4.5, 4.5]:
+			for z in [-3.2, 3.2]:
+				_part(on(p.x + x, p.y + z, 1.7), Vector3(0.18, 3.4, 0.18), wood)
+		_part(on(p.x, p.y, 3.5), Vector3(10.0, 0.1, 7.4), rust, 0.0, Vector3(0.07, 0, 0))
+	for i in 10:
+		put(["crate", "crate2", "crate"][i % 3], b.x + 22 + (i % 5) * 1.3, b.y - 26 + int(i / 5.0) * 1.0, 0.1 * i)
 
 ## Маскировочная сеть на шестах.
 func _net(p: Vector3, yaw: float) -> void:
@@ -551,12 +692,22 @@ func _trench(a: Vector2, b: Vector2) -> void:
 		prev = p
 
 func _make_farm() -> void:
-	for a in [[-120, 330], [420, 130], [-680, 60], [300, -420], [-60, -420], [820, 80], [-780, -240], [120, 560]]:
-		for i in 3:
-			var p := Vector2(a[0], a[1]) + Vector2.from_angle(i * 2.2) * 22.0
+	for a in [[-120, 330], [420, 130], [-680, 60], [300, -420], [-100, -350], [820, 80], [-600, -120], [120, 480], [-560, 480], [-250, 620], [800, -260], [-160, -880], [520, 250], [-900, 80]]:
+		for i in 7:
+			var p := Vector2(a[0], a[1]) + Vector2.from_angle(i * 2.2) * (16.0 + i * 6.5)
 			if not on_road(p):
-				put_solid(["house_old", "house_scan", "house_wood"][(i + int(absf(a[0]))) % 3], p.x, p.y, i * 1.4)
+				put_solid(["house_old", "house_scan", "house_wood", "house_wood"][(i + int(absf(a[0]))) % 4], p.x, p.y, i * 1.4)
+				if i % 2 == 0:
+					_fence(p + Vector2(-9, 8), p + Vector2(9, 8))
 		put("crate", a[0] + 6.0, a[1] + 4.0, 0.7)
+	for r in roads:
+		for i in range(12, r.size() - 12, 9):
+			if rng.randf() < 0.45:
+				continue
+			var nrm := (r[i + 1] - r[i]).normalized().orthogonal() * (20.0 if rng.randf() < 0.5 else -20.0)
+			var p := r[i] + nrm
+			if not on_road(p) and is_free(p) and p.distance_to(Vector2(home.x, home.z)) > 120.0:
+				put_solid(["house_wood", "house_old", "house_scan", "ruin_small"][rng.randi() % 4], p.x, p.y, -nrm.angle() + PI * 0.5)
 	for a in [[410, 350, 0.6], [-200, 265, 2.1], [330, -150, 1.2], [-260, -330, 0.3], [560, -330, 2.6], [-520, 300, 1.0]]:
 		put_solid("wreck2", a[0], a[1], a[2], 1.0, 0.45)
 	for a in [[-330, 190], [300, 60], [-340, -300], [60, -690]]:
@@ -565,7 +716,7 @@ func _make_farm() -> void:
 func _make_village() -> void:
 	var d := (street[1] - street[0]).normalized()
 	var s := d.orthogonal()
-	for i in range(-9, 10):
+	for i in range(-10, 11):
 		for k: float in [-1.0, 1.0]:
 			if rng.randf() < 0.12:
 				continue
@@ -585,12 +736,12 @@ func _make_village() -> void:
 func _fence(a: Vector2, b: Vector2) -> void:
 	var n := int(a.distance_to(b) / 2.4)
 	var bm := BoxMesh.new()
+	bm.size = Vector3(2.35, 1.5, 0.06)
 	for i in n:
 		if rng.randf() < 0.28:
 			continue
 		var p := a.lerp(b, (i + 0.5) / n)
 		var mi := MeshInstance3D.new()
-		bm.size = Vector3(2.35, 1.5, 0.06)
 		mi.mesh = bm
 		mi.material_override = Mats.world("brown_planks_03", 1.6)
 		mi.position = on(p.x, p.y, 0.6)
@@ -601,9 +752,9 @@ func _fence(a: Vector2, b: Vector2) -> void:
 func _make_city() -> void:
 	var d := (city_street[1] - city_street[0]).normalized()
 	var s := d.orthogonal()
-	for i in range(-2, 3):
-		for k: float in [-2.0, -1.0, 1.0, 2.0]:
-			var p := city + d * (i * 88.0) + s * k * 58.0
+	for i in range(-3, 4):
+		for k: float in [-3.0, -2.0, -1.0, 1.0, 2.0, 3.0]:
+			var p := city + d * (i * 72.0) + s * k * 46.0
 			var turn := (i + int(k)) % 3 == 0
 			var ok := not on_road(p)
 			for q in [-24.0, -12.0, 12.0, 24.0]:
@@ -615,7 +766,7 @@ func _make_city() -> void:
 			b.position = on(p.x, p.y, -0.3)
 			b.rotation.y = -d.angle() + (PI * 0.5 if turn else 0.0)
 			add_child(b)
-			block(p.x, p.y, 33)
+			block(p.x, p.y, 30)
 	for i in 26:
 		var p := city + d * rng.randf_range(-210, 210) + s * rng.randf_range(-130, 130)
 		if is_free(p) and not on_road(p):
@@ -713,12 +864,12 @@ func _make_trees() -> void:
 		if _tree_ok(p):
 			_tree(kinds[rng.randi() % 4], p)
 	# заросли: кусты по всей карте
-	for i in [1500, 3500, 6000][clampi(Game.quality, 0, 2)]:
+	for i in [1200, 2600, 5000][clampi(Game.quality, 0, 2)]:
 		var p := Vector2(rng.randf_range(-980, 980), rng.randf_range(-980, 980))
 		if _n1.get_noise_2dv(p * 5.0) > -0.05 and _tree_ok(p):
 			put(["shrub_a", "shrub_b"][i % 2], p.x, p.y, rng.randf() * TAU, rng.randf_range(0.5, 1.3), 0.1)
 	# трава возле важных мест
-	for i in [4000, 9000, 16000][clampi(Game.quality, 0, 2)]:
+	for i in [2500, 6000, 12000][clampi(Game.quality, 0, 2)]:
 		var c: Vector2 = [Vector2(home.x, home.z), Vector2(bases[0].x, bases[0].z), center, Vector2(bases[1].x, bases[1].z), city, Vector2(bases[2].x, bases[2].z), Vector2(-420, 250)][i % 7]
 		var p := c + Vector2(rng.randfn(0, 75), rng.randfn(0, 75))
 		if absf(p.x) < 985 and absf(p.y) < 985 and not on_road(p):
@@ -727,4 +878,4 @@ func _make_trees() -> void:
 func _tree(k: String, p: Vector2) -> void:
 	var s := rng.randf_range(0.75, 1.25)
 	put(k, p.x, p.y, rng.randf() * TAU, s, 0.15)
-	solid(on(p.x, p.y, 2.5 * s), Vector3(0.35, 6.0 * s, 0.35))
+	_trunk(on(p.x, p.y, 3.0))

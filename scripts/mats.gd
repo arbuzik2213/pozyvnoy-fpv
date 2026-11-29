@@ -85,14 +85,10 @@ static func _lit(src: Mesh) -> Mesh:
 	nr.fill(Vector3.UP)
 	a[Mesh.ARRAY_NORMAL] = nr
 	a[Mesh.ARRAY_TANGENT] = null
-	var m := StandardMaterial3D.new()
-	m.albedo_texture = (src.surface_get_material(0) as StandardMaterial3D).albedo_texture
-	m.albedo_color = Color(0.82, 0.84, 0.74)
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
-	m.alpha_scissor_threshold = 0.35
-	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	m.roughness = 1.0
-	m.metallic_specular = 0.0
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/far_tree.gdshader")
+	m.set_shader_parameter("tex", (src.surface_get_material(0) as StandardMaterial3D).albedo_texture)
+	m.set_shader_parameter("near_d", [55.0, 85.0, 130.0][Game.quality])
 	var o := ArrayMesh.new()
 	o.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
 	o.surface_set_material(0, m)

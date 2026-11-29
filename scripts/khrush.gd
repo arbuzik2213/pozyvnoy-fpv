@@ -202,6 +202,8 @@ func _commit() -> void:
 		mesh.surface_set_material(mesh.get_surface_count() - 1, mats[k])
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
+	mi.visibility_range_end = 1100.0
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if Game.quality < 1 else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	add_child(mi)
 	_v.clear()
 

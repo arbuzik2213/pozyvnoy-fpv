@@ -60,7 +60,7 @@ static func _ring(s: Skeleton3D, part: String, c: Color, rad: float, h: float, a
 		mi.material_override = band_mat(c)
 		var q := Basis(Quaternion(Vector3.UP, dir)) if dir.distance_to(Vector3.DOWN) > 0.01 else Basis(Vector3.RIGHT, PI)
 		mi.transform = Transform3D(q, off)
-		mi.visibility_range_end = 140.0
+		mi.visibility_range_end = 70.0
 		a.add_child(mi)
 		return
 
@@ -112,6 +112,6 @@ static func mark(v: Node3D, team: String, size: Vector3, meshes: Array) -> void:
 			d.basis = Basis(Vector3(0, 0, -sx), Vector3(sx, 0, 0), Vector3(0, -1, 0))
 			d.position = Vector3(sx * size.x * 0.5, size.y * 0.58, size.z * 0.05)
 		d.distance_fade_enabled = true
-		d.distance_fade_begin = 130.0
-		d.distance_fade_length = 30.0
+		d.distance_fade_begin = 70.0
+		d.distance_fade_length = 20.0
 		v.add_child(d)

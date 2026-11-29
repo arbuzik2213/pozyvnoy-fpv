@@ -73,7 +73,8 @@ func _ready() -> void:
 		var b := mi.get_aabb()
 		a = b if first else a.merge(b)
 		first = false
-		mi.visibility_range_end = 700.0
+		mi.visibility_range_end = 520.0
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if Game.quality == 0 else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		if kind.ends_with("_civ") and kind != "pickup_civ":
 			_tint(mi, Color(0.75, 0.8, 0.9))
 	if not first:
@@ -82,7 +83,7 @@ func _ready() -> void:
 		var ant := Mats.scene("antenna")
 		ant.position = Vector3(0, _size.y * 0.92, 1.4)
 		add_child(ant)
-	if team != "civ":
+	if team != "civ" and Game.quality > 0:
 		Team.mark(self, team, _size, _model.find_children("*", "MeshInstance3D", true, false))
 	if info.has("rider"):
 		var rd := Mats.scene("rider_" + team)
@@ -122,9 +123,14 @@ func _settle(k: float) -> void:
 	var r := f.cross(n).normalized()
 	_model.global_basis = _model.global_basis.slerp(Basis(r, n, r.cross(n).normalized()).orthonormalized(), k)
 
-func _physics_process(dt: float) -> void:
+var acc := 0.0
+var _dist := 0.0
+var _jam := 99.0
+var _front: Vehicle
+func tick(dt: float, range_: float) -> void:
 	if dead:
 		return
+	_dist = range_
 	_t += dt
 	_cool -= dt
 	_think -= dt
@@ -132,7 +138,8 @@ func _physics_process(dt: float) -> void:
 	var near := d != null and d.alive and d.armed
 	var dist := global_position.distance_to(d.global_position) if near else 9999.0
 	if _think <= 0.0:
-		_think = 0.25
+		_think = 0.3
+		_find_front()
 		_vis = false
 		if near and dist < 280.0:
 			var q := PhysicsRayQueryParameters3D.create(global_position + Vector3(0, _size.y + 0.6, 0), d.global_position, 1)
@@ -149,6 +156,21 @@ func _physics_process(dt: float) -> void:
 			_burst -= 1
 			_cool = 0.085
 			flight.enemy_shot(global_position + Vector3(0, _size.y + 0.3, 0), 850.0, 0.021, 0.3)
+
+## Кто впереди на этой же дороге. Ищется три раза в секунду, а не каждый кадр.
+func _find_front() -> void:
+	_front = null
+	if path.size() < 2 or _dist > 700.0:
+		return
+	var f := -global_transform.basis.z
+	var best := _size.z + 18.0
+	for o: Vehicle in flight.vehicles:
+		if o != self and is_instance_valid(o):
+			var to := o.global_position - global_position
+			var l := to.length()
+			if l < best and f.dot(to) > l * 0.85:
+				best = l
+				_front = o
 
 func _drive(dt: float, scared: bool, dist: float) -> void:
 	if path.size() < 2 or float(info["speed"]) <= 0.0:
@@ -167,25 +189,24 @@ func _drive(dt: float, scared: bool, dist: float) -> void:
 		side += seg.orthogonal() * sin(_t * 1.9) * 3.2
 	var tgt := path[next] + side
 	var p := Vector2(position.x, position.z)
-	if p.distance_to(path[next]) < 7.0:
+	if p.distance_to(path[next]) < maxf(7.0, _v * dt * 1.5):
 		_i = next
 	# не въезжать в машину впереди
+	if is_instance_valid(_front):
+		var gap := global_position.distance_to(_front.global_position)
+		if gap < _size.z + 8.0:
+			want = minf(want, _front._v * 0.9 if not _front.dead else 0.0)
+			if _front.dead and gap < 14.0:
+				tgt += seg.orthogonal() * 5.0
+				want = 3.0
 	var f := -global_transform.basis.z
-	for o in get_tree().get_nodes_in_group("vehicle"):
-		if o != self:
-			var to: Vector3 = o.global_position - global_position
-			if to.length() < _size.z + 7.0 and f.dot(to.normalized()) > 0.85:
-				want = minf(want, float(o._v) * 0.9 if not o.dead else 0.0)
-				if o.dead and to.length() < 13.0:
-					tgt += seg.orthogonal() * 5.0
-					want = 3.0
 	var dir := (tgt - p).normalized()
 	var da := angle_difference(rotation.y, atan2(-dir.x, -dir.y))
 	_v = move_toward(_v, want * clampf(1.0 - absf(da) * 0.7, 0.25, 1.0), dt * (2.6 if want > _v else 6.0))
 	rotation.y += clampf(da, -dt * 0.95, dt * 0.95) * clampf(_v / 3.0, 0.0, 1.0)
 	position += -Basis(Vector3.UP, rotation.y).z * _v * dt
 	_settle(clampf(dt * 5.0, 0, 1))
-	if _rider:
+	if _rider and _dist < 160.0:
 		# наклон в поворот, тряска на кочках, водитель пружинит ногами
 		_lean = lerpf(_lean, clampf(da * _v * 0.09, -0.5, 0.5), clampf(dt * 5.0, 0, 1))
 		var bump := (sin(_t * 17.0) * 0.6 + sin(_t * 29.0 + 1.0) * 0.4) * clampf(_v / 14.0, 0.0, 1.0)
@@ -194,7 +215,7 @@ func _drive(dt: float, scared: bool, dist: float) -> void:
 		_model.rotation.x += bump * 0.012
 		_rider.position = _seat + Vector3(0, absf(bump) * 0.03, 0)
 		_rider.rotation.z = _lean * 0.3
-	if _v > 4.0 and fmod(_t, 0.12) < dt:
+	if _v > 4.0 and _dist < 180.0 and fmod(_t, 0.12) < dt:
 		flight.fx.dust(global_position - f * _size.z * 0.5)
 
 func hurt(v: float) -> void:

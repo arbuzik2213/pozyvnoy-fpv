@@ -57,7 +57,8 @@ func _ready() -> void:
 	if role != "civil":
 		Team.dress(m, model.right(2), _rng)
 	for mi: MeshInstance3D in m.find_children("*", "MeshInstance3D", true, false):
-		mi.visibility_range_end = 260.0
+		mi.visibility_range_end = 180.0
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if Game.quality < 2 else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	var ap := m.find_children("*", "AnimationPlayer", true, false)
 	if ap.size() > 0:
 		_anim = ap[0]
@@ -78,9 +79,18 @@ func alert(v: float) -> void:
 	if state != DEAD:
 		seen = maxf(seen, v)
 
-func _physics_process(dt: float) -> void:
+var acc := 0.0
+var near := true
+## Вызывается планировщиком вылета: рядом каждый кадр, далеко пару раз в секунду.
+func tick(dt: float, dist: float) -> void:
 	if state == DEAD:
 		return
+	var vis := dist < 170.0
+	if vis != near:
+		near = vis
+		visible = vis
+		if _anim:
+			_anim.active = vis
 	_think -= dt
 	if _think <= 0.0:
 		_think = 0.2 + _rng.randf() * 0.12
@@ -97,6 +107,9 @@ func _sense() -> void:
 		return
 	var to := d.global_position - global_position
 	var dist := to.length()
+	if dist > 260.0:
+		seen = maxf(seen - 0.03, 0.0)
+		return
 	var gain := 0.0
 	# слышно издалека, но направление не сразу понятно
 	var loud := 60.0 + 130.0 * d.throttle_now()
@@ -218,8 +231,11 @@ func _move(dt: float) -> void:
 		var dir := to.normalized()
 		_face(dir, dt * 7.0)
 		var f := -global_transform.basis.z
-		var q := PhysicsRayQueryParameters3D.create(global_position + Vector3(0, 0.9, 0), global_position + Vector3(0, 0.9, 0) + f * 1.0, 1)
-		if get_world_3d().direct_space_state.intersect_ray(q).is_empty():
+		var clear := true
+		if near:
+			var q := PhysicsRayQueryParameters3D.create(global_position + Vector3(0, 0.9, 0), global_position + Vector3(0, 0.9, 0) + f * maxf(1.0, _vel * dt * 2.0), 1)
+			clear = get_world_3d().direct_space_state.intersect_ray(q).is_empty()
+		if clear:
 			global_position += f * _vel * dt
 		else:
 			goal = global_position + f.rotated(Vector3.UP, 1.4 if _rng.randf() < 0.5 else -1.4) * 6.0

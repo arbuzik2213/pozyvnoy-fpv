@@ -20,6 +20,7 @@ const EN := {
 	"Вылет окончен": "Sortie over", "Вернулся на точку": "Back at base", "Дроны кончились": "Out of drones", "Пострадали мирные. Тебя отстранили.": "Civilians were hurt. You are suspended.", "Огонь по своим. Тебя отстранили.": "Friendly fire. You are suspended.",
 	"Меню": "Menu", "Рация": "Radio", "Взлёт": "Take off", "Сброс": "Drop", "Метка": "Mark", "Зум": "Zoom", "Камера +": "Camera +", "Камера −": "Camera −", "Дай цель": "Give target", "Где РЭБ?": "Where's jammer?", "Арта по метке": "Artillery on mark", "Домой": "Go home",
 	"Поражено: %d   Меток: %d\nБортов: %d": "Kills: %d   Marks: %d\nDrones: %d", "Пропустить обучение": "Skip training", "ВЫШЕ": "UP", "НИЖЕ": "DOWN", "ГАЗ": "THROTTLE", "ВПЕРЁД": "FORWARD", "НАЗАД": "BACK",
+	"Частота: %d кадров": "Frame rate: %d", "Счётчик FPS: да": "FPS counter: on", "Счётчик FPS: нет": "FPS counter: off",
 	"Гружу модели": "Loading models", "Строю карту": "Building the map", "Расставляю людей и технику": "Placing units",
 	"Нажми «Взлёт» справа. Дрон сам поднимется и зависнет.": "Press Take off on the right. The drone rises and hovers.", "Левый стик вверх. Поднимись до 15 метров.": "Left stick up. Climb to 15 metres.", "Левый стик вправо или влево. Развернись на месте.": "Left stick sideways. Turn around.",
 	"Правый стик вверх. Лети вперёд.": "Right stick up. Fly forward.", "Отпусти оба стика. Дрон сам остановится.": "Release both sticks. The drone stops.", "Долети до жёлтого круга. Можно двумя стиками сразу.": "Fly to the yellow ring. Use both sticks at once.",

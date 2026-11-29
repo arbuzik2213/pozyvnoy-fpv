@@ -60,6 +60,8 @@ var sens := 1.0
 var stick_size := 1.0
 var noise := 1.0
 var lang := "ru"
+var fps_cap := 1          # 0 30, 1 45, 2 60
+var show_fps := true
 var xp := 0
 var wins := 0
 var sorties := 0
@@ -74,6 +76,7 @@ func _ready() -> void:
 			weather = {"dusk": "dusk", "rain": "rain"}.get(autotest, "clear")
 	apply_volume()
 	Lang.apply(lang)
+	apply_video(true)
 
 func brig() -> Dictionary:
 	return BRIGADES[side][brigade]
@@ -92,7 +95,7 @@ func save() -> void:
 	var f := FileAccess.open(SAVE, FileAccess.WRITE)
 	if f:
 		f.store_string(JSON.stringify({"side": side, "brigade": brigade, "drone": drone,
-			"weather": weather, "mode": mode, "tut": tutorial_done, "quality": quality, "volume": volume, "voice": voice, "sens": sens, "stick": stick_size, "noise": noise, "lang": lang,
+			"weather": weather, "mode": mode, "tut": tutorial_done, "quality": quality, "volume": volume, "voice": voice, "sens": sens, "stick": stick_size, "noise": noise, "lang": lang, "fps": fps_cap, "showfps": show_fps,
 			"xp": xp, "wins": wins, "sorties": sorties}))
 
 func load_save() -> void:
@@ -109,6 +112,8 @@ func load_save() -> void:
 	tutorial_done = bool(d.get("tut", false))
 	quality = int(d.get("quality", quality))
 	volume = float(d.get("volume", volume))
+	fps_cap = clampi(int(d.get("fps", 1)), 0, 2)
+	show_fps = bool(d.get("showfps", true))
 	voice = float(d.get("voice", 1.0))
 	sens = float(d.get("sens", 1.0))
 	stick_size = float(d.get("stick", 1.0))
@@ -117,3 +122,12 @@ func load_save() -> void:
 	xp = int(d.get("xp", 0))
 	wins = int(d.get("wins", 0))
 	sorties = int(d.get("sorties", 0))
+
+## Частота и разрешение 3D. В меню всегда 30 кадров: батарея важнее.
+func apply_video(menu: bool) -> void:
+	Engine.max_fps = 30 if menu else [30, 45, 60][fps_cap]
+	var v := get_tree().root
+	v.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+	v.scaling_3d_scale = 0.9 if menu else [0.55, 0.7, 0.9][quality]
+	v.msaa_3d = Viewport.MSAA_2X if menu or quality == 2 else Viewport.MSAA_DISABLED
+	v.mesh_lod_threshold = [6.0, 3.5, 2.0][quality]
