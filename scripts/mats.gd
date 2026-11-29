@@ -84,6 +84,7 @@ static func mesh(n: String) -> Mesh:
 static func house(n: String) -> void:
 	if not _mesh.has(n):
 		_mesh[n] = House.make(int(n.get_slice("_", 1)))
+		_mesh[n + "_lo"] = House.make(int(n.get_slice("_", 1)), true)
 
 static func aabb(n: String) -> AABB:
 	var m := mesh(n)

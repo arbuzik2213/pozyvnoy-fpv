@@ -1068,6 +1068,11 @@ func _autotest() -> void:
 		for q in 25:
 			await get_tree().process_frame
 		await _snap(id + "_convoy")
+		sticks.out = Vector4(0, 0, 0, 0.5)
+		if not drone.alive:
+			_spawn_drone()
+		drone.takeoff()
+		await get_tree().create_timer(2.5).timeout
 		# бой: подрыв по врагу, проверка огня ботов
 		var foe := _near("kamaz")
 		_explode(foe.global_position + Vector3(0, 1, 0), 1.5, foe, Vector3.DOWN)

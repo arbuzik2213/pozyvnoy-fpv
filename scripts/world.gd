@@ -427,7 +427,8 @@ func _flush() -> void:
 		var is_tree := ResourceLoader.exists("res://assets/models/%s_far.glb" % k)
 		var cs := 48.0 if k == "grass" else 64.0 if far.has(k) else 96.0 if is_tree else 192.0
 		if k.begins_with("khata"):
-			_cells(k, mesh, 256.0, [520.0, 800.0, 1100.0][q], q > 0)
+			_cells(k, mesh, 96.0, [75.0, 115.0, 200.0][q] + 68.0, q > 0)
+			_cells(k, Mats.mesh(k + "_lo"), 96.0, [700.0, 1000.0, 1500.0][q], false, [75.0, 115.0, 200.0][q] + 68.0)
 			continue
 		var end: float = tree_d + cs * 0.72 if is_tree else far.get(k, 900.0) + cs * 0.72
 		_cells(k, mesh, cs, end, not (k == "grass" or k.begins_with("shrub") or (is_tree and q < 2)))
@@ -435,7 +436,7 @@ func _flush() -> void:
 			_cells(k, Mats.mesh(k + "_far"), 512.0, 0.0, false)
 	_inst.clear()
 
-func _cells(k: String, mesh: Mesh, cs: float, end: float, shadow: bool) -> void:
+func _cells(k: String, mesh: Mesh, cs: float, end: float, shadow: bool, begin := 0.0) -> void:
 	var cells := {}
 	for t: Transform3D in _inst[k]:
 		var c := Vector2i(floori(t.origin.x / cs), floori(t.origin.z / cs))
@@ -474,6 +475,7 @@ func _cells(k: String, mesh: Mesh, cs: float, end: float, shadow: bool) -> void:
 		mi.multimesh = mm
 		mi.position = o
 		mi.visibility_range_end = end
+		mi.visibility_range_begin = begin
 		if not shadow:
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(mi)

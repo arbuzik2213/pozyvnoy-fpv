@@ -6,8 +6,11 @@ extends RefCounted
 var _st := {}
 var _r := RandomNumberGenerator.new()
 
-static func make(seed_: int) -> ArrayMesh:
-	return House.new()._build(seed_)
+var _far := false
+static func make(seed_: int, far := false) -> ArrayMesh:
+	var h := House.new()
+	h._far = far
+	return h._build(seed_)
 
 func _s(k: String) -> SurfaceTool:
 	if not _st.has(k):
@@ -25,6 +28,9 @@ func _quad(k: String, a: Vector3, b: Vector3, c: Vector3, d: Vector3) -> void:
 		st.add_vertex(v)
 
 func _box(k: String, p: Vector3, s: Vector3, b := Basis.IDENTITY) -> void:
+	# издалека рисуются только крупные части
+	if _far and (k in ["frame", "trim", "shut", "wood", "metal", "floor"] or s.length() < 1.6):
+		return
 	var e := s * 0.5
 	for ax in 3:
 		for sg: float in [-1.0, 1.0]:
