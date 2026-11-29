@@ -40,6 +40,12 @@ var civ_hit := 0
 var ended := false
 var tutor: Tutorial
 var last_hit: Object
+var off := false
+var _desk: Node3D
+var _sun: DirectionalLight3D
+var _visor: Visor
+var _layers: Array[CanvasLayer] = []
+var _busy_g := false
 var ally_hit := 0
 var _said := {}
 var _chat := 25.0
@@ -167,6 +173,7 @@ func _environment() -> void:
 	sun.directional_shadow_max_distance = [40.0, 55.0, 130.0][clampi(Game.quality, 0, 2)]
 	sun.shadow_bias = 0.06
 	add_child(sun)
+	_sun = sun
 
 # ---------- население ----------
 func _veh(k: String, path: PackedVector2Array, i: int, dir := 1, lane := 0.0, team := "civ") -> Vehicle:
@@ -296,6 +303,9 @@ func _spawn_drone() -> void:
 func _make_hud() -> void:
 	var l1 := CanvasLayer.new()
 	l1.layer = 1
+	_layers.append(l1)
+	_visor = Visor.new()
+	add_child(_visor)
 	add_child(l1)
 	osd = Osd.new()
 	osd.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -311,6 +321,7 @@ func _make_hud() -> void:
 	l1.add_child(cr)
 	var l2 := CanvasLayer.new()
 	l2.layer = 2
+	_layers.append(l2)
 	add_child(l2)
 	_hud = Control.new()
 	_hud.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -341,7 +352,8 @@ func _make_hud() -> void:
 	_hud.add_child(_fps)
 	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
 	# кнопки столбиками в средней трети экрана: там OSD пустой
-	_btn("Меню", Vector2(12, 176), false, func() -> void: _finish("Вылет окончен", kills > 0))
+	_btn("Меню", Vector2(12, 116), false, func() -> void: ask_exit(_hud))
+	_btn("Снять очки", Vector2(12, 176), false, goggles_off)
 	_btn("Рация", Vector2(12, 230), false, func() -> void: _radio.visible = not _radio.visible)
 	_take = _btn("Взлёт", Vector2(12, 176), true, func() -> void:
 		drone.takeoff()
@@ -395,6 +407,124 @@ func _btn(t: String, p: Vector2, right: bool, f: Callable) -> Button:
 	b.offset_top = p.y
 	b.offset_bottom = p.y + 46
 	return b
+
+## Спросить, прежде чем выйти: кнопку легко задеть случайно.
+var _ask: Control
+func ask_exit(parent: Control) -> void:
+	if is_instance_valid(_ask):
+		return
+	_ask = Control.new()
+	_ask.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_ask.theme = Ui.theme()
+	var dim := ColorRect.new()
+	dim.color = Color(0, 0, 0, 0.55)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_ask.add_child(dim)
+	var p := Panel.new()
+	p.add_theme_stylebox_override("panel", Ui.box(Color(0.07, 0.074, 0.062, 1), Ui.ACC, 4))
+	p.anchor_left = 0.5
+	p.anchor_right = 0.5
+	p.anchor_top = 0.5
+	p.anchor_bottom = 0.5
+	p.offset_left = -270
+	p.offset_right = 270
+	p.offset_top = -105
+	p.offset_bottom = 105
+	_ask.add_child(p)
+	var v := VBoxContainer.new()
+	v.set_anchors_preset(Control.PRESET_FULL_RECT)
+	v.offset_left = 28
+	v.offset_right = -28
+	v.offset_top = 22
+	v.offset_bottom = -22
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_theme_constant_override("separation", 22)
+	p.add_child(v)
+	var l := Ui.label("Точно закончить вылет?", 26)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(l)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 12)
+	v.add_child(h)
+	var no := Ui.button("Нет, летим", func() -> void: _ask.queue_free(), true)
+	var yes := Ui.button("Да, выйти", func() -> void: _finish("Вылет окончен", kills > 0))
+	for b in [no, yes]:
+		b.alignment = HORIZONTAL_ALIGNMENT_CENTER
+		b.custom_minimum_size = Vector2(0, 60)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		h.add_child(b)
+	parent.add_child(_ask)
+
+## Снять очки: дрон висит сам, бой продолжается, вокруг блиндаж.
+func goggles_off() -> void:
+	if off or _busy_g or ended:
+		return
+	_busy_g = true
+	sound.one("click", -10.0, 0.6)
+	var t := create_tween().set_parallel().set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_CUBIC)
+	t.tween_property(_visor, "k", 1.0, 0.5)
+	t.tween_property(_visor, "slide", 0.35, 0.5)
+	t.chain().tween_callback(_to_room)
+
+func _to_room() -> void:
+	off = true
+	for l in _layers:
+		l.visible = false
+	sticks.set_process_unhandled_input(false)
+	sticks.reset()
+	sticks._id = [-1, -1]
+	drone.assist = true
+	drone.acro = false
+	drone._hold_alt = NAN
+	if _desk == null:
+		_desk = (load("res://scenes/menu.tscn") as PackedScene).instantiate()
+		_desk.flight = self
+		_desk.position = Vector3(0, 3000, 0)
+		add_child(_desk)
+	_desk.visible = true
+	_desk.ui.get_parent().visible = true
+	_desk.set_process(true)
+	_desk.set_process_unhandled_input(true)
+	_sun.visible = false
+	_desk.cam.make_current()
+	_visor.k = 0.0
+	_visor.slide = 0.0
+	_desk.take_off()
+	_busy_g = false
+
+func goggles_on() -> void:
+	if not off:
+		return
+	_desk.visor.k = 0.0
+	_desk.visible = false
+	_desk.ui.get_parent().visible = false
+	_desk.set_process(false)
+	_desk.set_process_unhandled_input(false)
+	_sun.visible = true
+	cam.make_current()
+	for l in _layers:
+		l.visible = true
+	sticks.set_process_unhandled_input(true)
+	sticks.reset()
+	if drone.alive:
+		drone.acro = Game.mode == 2
+		drone.assist = Game.mode == 0
+		drone._hold_alt = NAN
+		if not sticks.spring_throttle:
+			sticks._thr = 1.0 / float(_spec["twr"])
+	else:
+		_rest = 1.6
+	off = false
+	_visor.k = 1.0
+	_visor.slide = 0.0
+	_visor.open(0.6)
+
+func status() -> String:
+	if not drone.alive:
+		return tr("Борт сбит. Надень очки: ждёт следующий, осталось %d") % drones_left if drones_left > 0 else tr("Дроны кончились")
+	if not drone.armed:
+		return tr("Дрон на земле. Очки сняты.")
+	return tr("Дрон висит. Высота %d м, %.2f В на банку, до дома %d м") % [int(drone.global_position.y - world.h(drone.global_position.x, drone.global_position.z)), drone.cell_volts(), int(drone.global_position.distance_to(world.home))]
 
 func _say(t: String, voice: Array = []) -> void:
 	_msg.text = t if tutor == null else ""
@@ -814,6 +944,14 @@ func _process(dt: float) -> void:
 	_perf(dt)
 	_convoys(dt)
 	_front_line(dt)
+	if off:
+		sound.update(dt, drone, 0.0, false)
+	if off and _dead_cam:
+		if drones_left <= 0 and _rest > 0.0:
+			_rest -= dt
+			if _rest <= 0.0:
+				_finish("Дроны кончились", false)
+		return
 	if _dead_cam:
 		_rest -= dt
 		loss = lerpf(loss, 1.0, 1.0 - exp(-dt * 30.0))
@@ -858,7 +996,8 @@ func _process(dt: float) -> void:
 	var l := loss if _dead_cam else maxf(loss, 0.0)
 	post.set_shader_parameter("loss", l if l > 0.95 else l * Game.noise)
 	post.set_shader_parameter("jam", 0.0 if _dead_cam else clampf(jam * 1.2, 0, 1))
-	sound.update(dt, drone, l, true)
+	if not off:
+		sound.update(dt, drone, l, true)
 	_hud_update()
 
 func _camera(dt: float) -> void:
@@ -1062,6 +1201,35 @@ func _autotest() -> void:
 		sticks.out = Vector4(0, 0, 0, 0.5)
 		if not drone.alive:
 			_spawn_drone()
+		drone.takeoff()
+		await get_tree().create_timer(2.5).timeout
+		# очки: снять, подождать, надеть, дрон на том же месте
+		set_process(true)
+		var p0 := drone.global_position
+		goggles_off()
+		await get_tree().create_timer(4.0).timeout
+		printerr("PHYS goggles off ", off, " room cam ", _desk.cam.current, " drift ", drone.global_position.distance_to(p0), " alive ", drone.alive, " | ", status())
+		await _snap(id + "_room")
+		_desk.put_on(goggles_on)
+		await get_tree().create_timer(4.0).timeout
+		printerr("PHYS goggles on ", off, " cam ", cam.current, " drift ", drone.global_position.distance_to(p0), " alive ", drone.alive)
+		for l in _layers:
+			l.visible = true
+		await _snap(id + "_back")
+		ask_exit(_hud)
+		_hud.visible = true
+		await _snap(id + "_ask")
+		_ask.queue_free()
+		# сбили, пока очки сняты
+		goggles_off()
+		await get_tree().create_timer(3.0).timeout
+		drone.die(null)
+		await get_tree().create_timer(1.5).timeout
+		printerr("PHYS shot while off: ", status(), " ended ", ended)
+		_desk.put_on(goggles_on)
+		await get_tree().create_timer(6.0).timeout
+		printerr("PHYS new drone ", drone.alive, " armed ", drone.armed, " off ", off)
+		set_process(false)
 		drone.takeoff()
 		await get_tree().create_timer(2.5).timeout
 		# бой: подрыв по врагу, проверка огня ботов

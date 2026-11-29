@@ -10,15 +10,30 @@ var _back: Control
 var _list: VBoxContainer
 var _note: Label
 var _moving := false
+var flight: Node            # не пусто, когда комната открыта посреди вылета
+var visor: Visor
+var items: Array = []       # предметы, которые можно взять в руки: {n, c, r, home}
+var _item := {}
+var _rot := Basis.IDENTITY
+var _spin := Vector2.ZERO
+var _held := false
+var _hs: Node3D
+var _state: Label
+var _hand: OmniLight3D
 var _t := 0.0
 var _busy := false
 var _cards := {}
 var _info: Label
 
 func _ready() -> void:
-	Game.apply_video(true)
+	if flight == null:
+		Game.apply_video(true)
+	visor = Visor.new()
+	add_child(visor)
 	_room()
 	_make_ui()
+	if flight != null:
+		return
 	if not Game.last_result.is_empty():
 		_result()
 	if Game.autotest != "":
@@ -44,8 +59,23 @@ func _prop(n: String, p: Vector3, yaw := 0.0, s := 1.0) -> Node3D:
 	add_child(m)
 	return m
 
+## Запомнить предмет: центр и радиус по его сеткам.
+func _take(n: Node3D) -> void:
+	var box := AABB()
+	var first := true
+	for mi: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
+		var t: Transform3D = mi.transform
+		var p := mi.get_parent()
+		while p != n and p is Node3D:
+			t = (p as Node3D).transform * t
+			p = p.get_parent()
+		var b := t * mi.get_aabb()
+		box = b if first else box.merge(b)
+		first = false
+	if not first:
+		items.append({"n": n, "c": box.get_center(), "r": box.size.length() * 0.5, "home": n.transform})
+
 func _room() -> void:
-	var we := WorldEnvironment.new()
 	var e := Environment.new()
 	e.background_mode = Environment.BG_COLOR
 	e.background_color = Color(0.01, 0.01, 0.009)
@@ -54,8 +84,6 @@ func _room() -> void:
 	e.ambient_light_energy = 0.5
 	e.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	e.tonemap_white = 1.6
-	we.environment = e
-	add_child(we)
 	var wood := Mats.world("brown_planks_03", 1.5, Color(0.55, 0.50, 0.44))
 	var dirt := Mats.world("brown_mud_leaves_01", 2.0, Color(0.6, 0.55, 0.5))
 	_box(Vector3(0, -0.05, 0), Vector3(6, 0.1, 5), dirt)
@@ -86,21 +114,22 @@ func _room() -> void:
 	for x in [-1.6, 1.6]:
 		for z in [-1.8, -1.1]:
 			_box(Vector3(x, 0.37, z), Vector3(0.08, 0.74, 0.08), desk)
-	_laptop(Vector3(0.0, 0.765, -1.42))
+	_take(_laptop(Vector3(0.0, 0.765, -1.42)))
 	rx = Receiver.new()
 	rx.position = Vector3(0.66, 0.765, -1.48)
 	rx.rotation.y = -0.30
 	add_child(rx)
 	rx.pick_file.connect(_pick)
-	_prop("thermos", Vector3(-0.48, 0.765, -1.62), 0.4)
-	_prop("fpv", Vector3(-0.68, 0.79, -1.3), 2.5, 1.15)
-	_prop("headset", Vector3(0.36, 0.765, -1.12), 2.7, 0.85)
-	_prop("crate2", Vector3(1.85, 0, -0.35), 1.45)
-	_prop("crate2", Vector3(-1.95, 0, -1.2), 1.4)
-	_prop("jerrycan", Vector3(-1.2, 0, -1.7), 0.6)
+	_take(_prop("thermos", Vector3(-0.48, 0.765, -1.62), 0.4))
+	_take(_prop("fpv", Vector3(-0.68, 0.79, -1.3), 2.5, 1.15))
+	_hs = _prop("headset", Vector3(0.36, 0.765, -1.12), 2.7, 0.85)
+	_take(_hs)
+	_take(_prop("crate2", Vector3(1.85, 0, -0.35), 1.45))
+	_take(_prop("crate2", Vector3(-1.95, 0, -1.2), 1.4))
+	_take(_prop("jerrycan", Vector3(-1.2, 0, -1.7), 0.6))
 	_prop("shelf", Vector3(1.9, 0, -1.75), 0.0, 0.95)
-	_prop("crate", Vector3(1.9, 1.02, -1.75), 0.1, 0.5)
-	_prop("ak", Vector3(-1.5, 0.79, -1.5), 1.2)
+	_take(_prop("crate", Vector3(1.9, 1.02, -1.75), 0.1, 0.5))
+	_take(_prop("ak", Vector3(-1.5, 0.79, -1.5), 1.2))
 	# карта на стене
 	var mm := StandardMaterial3D.new()
 	mm.roughness = 1.0
@@ -133,13 +162,14 @@ func _room() -> void:
 	add_child(cold)
 	cam = Camera3D.new()
 	cam.fov = 46
+	cam.environment = e
 	add_child(cam)
 	rx.cam = cam
 	cam.position = Vector3(0.0, 1.42, 0.35)
 	cam.rotation_degrees = Vector3(-15, 0, 0)
 
 ## Защищённый полевой ноутбук: толстый корпус, уголки, клавиши, экран с живой картой.
-func _laptop(p: Vector3) -> void:
+func _laptop(p: Vector3) -> Node3D:
 	var n := Node3D.new()
 	n.position = p
 	add_child(n)
@@ -195,6 +225,7 @@ func _laptop(p: Vector3) -> void:
 	glow.omni_range = 0.8
 	glow.light_energy = 0.35
 	add_child(glow)
+	return n
 
 static var _charts := {}
 func _cached(id: String, bg: Color, iso: Color, road: Color, wood: Color, foe: Color) -> ImageTexture:
@@ -263,6 +294,9 @@ func _make_ui() -> void:
 	ui.theme = Ui.theme()
 	ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	l.add_child(ui)
+	if flight != null:
+		_flight_ui()
+		return
 	var top := _bar(Color(0.03, 0.033, 0.028, 0.82), 0, 0, 1, 0, ui)
 	top.offset_bottom = 74
 	var bot := _bar(Color(0.03, 0.033, 0.028, 0.86), 0, 1, 1, 1, ui)
@@ -424,14 +458,161 @@ func _unhandled_input(e: InputEvent) -> void:
 		return
 	if e is InputEventScreenTouch and e.index == 0:
 		if e.pressed:
-			if rx.focused:
+			if not _item.is_empty():
+				_held = true
+			elif rx.focused:
 				rx.press(e.position)
 			elif rx.hit(e.position):
 				_focus(true)
+			else:
+				_pick_item(e.position)
 		else:
+			_held = false
 			rx.release()
+	elif e is InputEventScreenDrag and e.index == 0 and not _item.is_empty():
+		_spin = e.relative * 0.0085
+		_turn_item(_spin)
 	elif e is InputEventScreenDrag and e.index == 0 and rx.focused:
 		rx.drag(e.position)
+
+# ---------- предметы в руках ----------
+func _pick_item(p: Vector2) -> void:
+	var best := {}
+	var bd := 1e9
+	for it in items:
+		var n: Node3D = it["n"]
+		var w: Vector3 = n.global_transform * (it["c"] as Vector3)
+		if cam.is_position_behind(w):
+			continue
+		var r: float = it["r"] * n.global_basis.get_scale().x
+		var c := cam.unproject_position(w)
+		var pr := c.distance_to(cam.unproject_position(w + cam.global_basis.x * r))
+		var d := c.distance_to(p) / maxf(pr, 24.0)
+		if d < 0.85 and d < bd:
+			bd = d
+			best = it
+	if best.is_empty():
+		return
+	_item = best
+	_moving = true
+	_rot = (best["n"] as Node3D).global_basis.orthonormalized()
+	_spin = Vector2.ZERO
+	ui.visible = false
+	if _hand == null:
+		_hand = OmniLight3D.new()
+		_hand.light_color = Color(1.0, 0.95, 0.88)
+		_hand.omni_range = 2.0
+		cam.add_child(_hand)
+		_hand.position = Vector3(0.25, 0.3, 0.1)
+	_hand.light_energy = 0.9
+	var t := create_tween().set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	t.tween_property(best["n"], "global_transform", _held_xf(), 0.55)
+	t.tween_callback(func() -> void:
+		_moving = false
+		_item_ui())
+
+func _held_xf() -> Transform3D:
+	var n: Node3D = _item["n"]
+	var sc := n.global_basis.get_scale().x
+	var r: float = _item["r"] * sc
+	var b := _rot.scaled_local(Vector3.ONE * sc)
+	var at := cam.global_position - cam.global_basis.z * maxf(r * 2.75, 0.16)
+	return Transform3D(b, at - b * (_item["c"] as Vector3))
+
+func _turn_item(v: Vector2) -> void:
+	_rot = (Basis(cam.global_basis.y.normalized(), v.x) * Basis(cam.global_basis.x.normalized(), v.y) * _rot).orthonormalized()
+	(_item["n"] as Node3D).global_transform = _held_xf()
+
+func _item_ui() -> void:
+	_back = Control.new()
+	_back.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_back.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_back.theme = Ui.theme()
+	ui.get_parent().add_child(_back)
+	var b := Ui.button("‹  Положить", _drop_item)
+	b.position = Vector2(24, 20)
+	b.custom_minimum_size = Vector2(190, 56)
+	_back.add_child(b)
+
+func _drop_item() -> void:
+	_moving = true
+	_back.queue_free()
+	_hand.light_energy = 0.0
+	var t := create_tween().set_ease(Tween.EASE_IN_OUT).set_trans(Tween.TRANS_CUBIC)
+	t.tween_property(_item["n"], "transform", _item["home"], 0.5)
+	t.tween_callback(func() -> void:
+		_moving = false
+		_item = {}
+		ui.visible = true)
+
+# ---------- очки ----------
+func _face() -> Transform3D:
+	# шлем у самого лица, линзами к глазам
+	return cam.global_transform * Transform3D(Basis(Vector3.UP, PI).scaled(Vector3.ONE * 1.15), Vector3(0, -0.06, -0.24))
+
+## Взять очки со стола и надеть; потом вызвать done в полной темноте.
+func put_on(done: Callable) -> void:
+	_busy = true
+	ui.visible = false
+	var t := create_tween().set_parallel().set_ease(Tween.EASE_IN_OUT).set_trans(Tween.TRANS_CUBIC)
+	t.tween_property(_hs, "global_transform", _face(), 0.85)
+	t.tween_property(cam, "rotation:x", cam.rotation.x + 0.10, 0.85)
+	t.chain().tween_property(_hs, "global_transform", cam.global_transform * Transform3D(Basis(Vector3.UP, PI).scaled(Vector3.ONE * 1.5), Vector3(0, -0.02, -0.12)), 0.35)
+	t.tween_property(visor, "k", 1.0, 0.45)
+	t.chain().tween_callback(done)
+
+## Снять: темнота отступает, шлем отъезжает от лица и ложится на стол.
+func take_off() -> void:
+	_busy = true
+	ui.visible = false
+	cam.rotation = Vector3(deg_to_rad(-15) + 0.10, 0, 0)
+	cam.position = Vector3(0, 1.42, 0.35)
+	_hs.global_transform = cam.global_transform * Transform3D(Basis(Vector3.UP, PI).scaled(Vector3.ONE * 1.5), Vector3(0, -0.02, -0.12))
+	visor.k = 1.0
+	var home := {}
+	for it in items:
+		if it["n"] == _hs:
+			home = it
+	var t := create_tween().set_parallel().set_ease(Tween.EASE_IN_OUT).set_trans(Tween.TRANS_CUBIC)
+	t.tween_property(visor, "k", 0.0, 0.55)
+	t.tween_property(_hs, "global_transform", _face(), 0.55)
+	t.chain().tween_property(_hs, "transform", home["home"], 0.8)
+	t.tween_property(cam, "rotation:x", deg_to_rad(-15), 0.8)
+	t.chain().tween_callback(func() -> void:
+		_busy = false
+		ui.visible = true)
+
+## Экран комнаты посреди вылета: состояние дрона и две кнопки.
+func _flight_ui() -> void:
+	var bot := _bar(Color(0.03, 0.033, 0.028, 0.86), 0, 1, 1, 1, ui)
+	bot.offset_top = -128
+	_state = Ui.label("", 20)
+	_state.anchor_top = 1
+	_state.anchor_bottom = 1
+	_state.offset_left = 34
+	_state.offset_top = -108
+	ui.add_child(_state)
+	var row := HBoxContainer.new()
+	row.anchor_left = 1
+	row.anchor_right = 1
+	row.anchor_top = 1
+	row.anchor_bottom = 1
+	row.offset_left = -640
+	row.offset_right = -24
+	row.offset_top = -110
+	row.offset_bottom = -20
+	row.add_theme_constant_override("separation", 12)
+	ui.add_child(row)
+	var q := Ui.button("Закончить вылет", func() -> void: flight.ask_exit(ui))
+	var g := Ui.button("НАДЕТЬ ОЧКИ", func() -> void: put_on(flight.goggles_on))
+	g.add_theme_font_size_override("font_size", 26)
+	g.add_theme_color_override("font_color", Color(0.07, 0.06, 0.04))
+	for st in ["normal", "hover"]:
+		g.add_theme_stylebox_override(st, Ui.box(Ui.ACC, Ui.ACC, 0))
+	for b in [q, g]:
+		b.alignment = HORIZONTAL_ALIGNMENT_CENTER
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(b)
 
 ## Камера подъезжает к приёмнику вплотную и обратно.
 func _focus(on: bool) -> void:
@@ -449,7 +630,7 @@ func _focus(on: bool) -> void:
 	else:
 		if is_instance_valid(_back):
 			_back.queue_free()
-		var home := Transform3D(Basis.from_euler(Vector3(deg_to_rad(-15), 0, 0)), Vector3(0, 1.42, 0.35))
+		var home := global_transform * Transform3D(Basis.from_euler(Vector3(deg_to_rad(-15), 0, 0)), Vector3(0, 1.42, 0.35))
 		t.tween_property(cam, "global_transform", home, 0.7)
 		t.chain().tween_callback(func() -> void:
 			_moving = false
@@ -598,12 +779,7 @@ func _launch() -> void:
 		Game.mode = 0
 		Game.drone = "fpv7"
 	Game.save()
-	ui.visible = false
-	var t := create_tween().set_parallel()
-	t.set_ease(Tween.EASE_IN_OUT).set_trans(Tween.TRANS_CUBIC)
-	t.tween_property(cam, "position", Vector3(0.0, 1.0, -1.12), 1.0)
-	t.tween_property(cam, "rotation_degrees", Vector3(-12, 0, 0), 1.0)
-	t.chain().tween_callback(func() -> void:
+	put_on(func() -> void:
 		Game.show_loading()
 		for i in 3:
 			await get_tree().process_frame
@@ -612,7 +788,12 @@ func _launch() -> void:
 func _process(dt: float) -> void:
 	_t += dt
 	lamp.light_energy = 1.7 + sin(_t * 37.0) * 0.03 + (0.0 if sin(_t * 0.7) < 0.985 else -0.6)
-	if not _busy and not _moving and not rx.focused:
+	if not _item.is_empty() and not _moving and not _held and _spin.length() > 0.0005:
+		_spin = _spin.lerp(Vector2.ZERO, clampf(dt * 2.5, 0, 1))
+		_turn_item(_spin * dt * 45.0)
+	if flight != null and is_instance_valid(_state) and visible:
+		_state.text = flight.status()
+	if not _busy and not _moving and not rx.focused and _item.is_empty():
 		cam.position.y = 1.42 + sin(_t * 0.9) * 0.005
 		cam.rotation_degrees = Vector3(-15 + sin(_t * 0.5) * 0.25, sin(_t * 0.31) * 0.6, 0)
 
@@ -625,6 +806,29 @@ func _autotest() -> void:
 		e.position = get_viewport().get_final_transform() * p
 		e.pressed = down
 		Input.parse_input_event(e)
+	for it in items:
+		var w: Vector3 = it["n"].global_transform * (it["c"] as Vector3)
+		if not get_viewport().get_visible_rect().has_point(cam.unproject_position(w)):
+			continue
+		touch.call(cam.unproject_position(w), true)
+		touch.call(cam.unproject_position(w), false)
+		await get_tree().create_timer(1.2).timeout
+		var got: bool = not _item.is_empty()
+		var r0 := _rot
+		for k in 8:
+			var d := InputEventScreenDrag.new()
+			d.position = Vector2(400 + k * 30, 200)
+			d.relative = get_viewport().get_final_transform().basis_xform(Vector2(45, 12))
+			Input.parse_input_event(d)
+			await get_tree().process_frame
+		printerr("RADIO item ", it["n"].name, " taken ", got, " turned ", snappedf(r0.get_rotation_quaternion().angle_to(_rot.get_rotation_quaternion()), 0.01))
+		if it["n"] == _hs or items.find(it) == 0:
+			await RenderingServer.frame_post_draw
+			DirAccess.make_dir_recursive_absolute("user://shots")
+			get_viewport().get_texture().get_image().save_png("user://shots/menu_item%d.png" % items.find(it))
+		if got:
+			_drop_item()
+			await get_tree().create_timer(1.0).timeout
 	for p in ["main", "radio", "opts"]:
 		if p == "radio":
 			touch.call(cam.unproject_position(rx.to_global(Vector3(0, 0.13, 0))), true)
