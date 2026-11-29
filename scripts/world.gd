@@ -83,8 +83,8 @@ func normal(x: float, z: float) -> Vector3:
 	return Vector3(h(x - 2, z) - h(x + 2, z), 4.0, h(x, z - 2) - h(x, z + 2)).normalized()
 
 func _layout() -> void:
-	var r: Array[Vector2] = [Vector2(-1100, 420), Vector2(-760, 380), Vector2(-420, 250), Vector2(-120, 130), center,
-		Vector2(330, -70), Vector2(480, -290), Vector2(640, -410), Vector2(900, -560), Vector2(1100, -640)]
+	var r: Array[Vector2] = [Vector2(-985, 410), Vector2(-760, 380), Vector2(-420, 250), Vector2(-120, 130), center,
+		Vector2(330, -70), Vector2(480, -290), Vector2(640, -410), Vector2(820, -530), Vector2(985, -600)]
 	var c := Curve2D.new()
 	for i in r.size():
 		var t := (r[mini(i + 1, r.size() - 1)] - r[maxi(i - 1, 0)]) * 0.18
@@ -224,6 +224,38 @@ func _make_terrain(rain: float) -> void:
 			mi.mesh = mesh
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			add_child(mi)
+	# земля за краем карты до горизонта
+	var sv := PackedVector3Array()
+	var sn := PackedVector3Array()
+	var stn := PackedFloat32Array()
+	var si := PackedInt32Array()
+	var ring := []
+	for i in N: ring.append(Vector2i(i, 0))
+	for i in N: ring.append(Vector2i(N, i))
+	for i in N: ring.append(Vector2i(N - i, N))
+	for i in N + 1: ring.append(Vector2i(0, N - i))
+	for r: Vector2i in ring:
+		var p := Vector3(r.x * CELL - SIZE * 0.5, height[r.y * w + r.x], r.y * CELL - SIZE * 0.5)
+		sv.append(p)
+		sv.append(Vector3(p.x * 4.0, p.y - 6.0, p.z * 4.0))
+		for k in 2:
+			sn.append(Vector3.UP)
+			stn.append_array(PackedFloat32Array([1, 0, 0, 1]))
+	for i in ring.size() - 1:
+		si.append_array(PackedInt32Array([i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 2, i * 2 + 1, i * 2 + 3]))
+	var sa := []
+	sa.resize(Mesh.ARRAY_MAX)
+	sa[Mesh.ARRAY_VERTEX] = sv
+	sa[Mesh.ARRAY_NORMAL] = sn
+	sa[Mesh.ARRAY_TANGENT] = stn
+	sa[Mesh.ARRAY_INDEX] = si
+	var sm := ArrayMesh.new()
+	sm.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, sa)
+	sm.surface_set_material(0, m)
+	var smi := MeshInstance3D.new()
+	smi.mesh = sm
+	smi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(smi)
 	var tri := PackedVector3Array()
 	tri.resize(N * N * 6)
 	var t := 0
@@ -287,14 +319,14 @@ func put_solid(model: String, x: float, z: float, yaw := 0.0, sc := 1.0, shrink 
 
 func _flush() -> void:
 	# MultiMesh кусками по 256 м: отсечение и дальность видимости
-	var far := {"grass": 70.0, "shrub_a": 240.0, "shrub_b": 240.0, "birch_a": 620.0, "birch_b": 620.0, "birch_c": 620.0, "pine_a": 620.0, "crate": 200.0, "sandbags": 260.0, "tyre": 150.0}
+	var far := {"grass": 70.0, "shrub_a": 110.0, "shrub_b": 110.0, "birch_a": 170.0, "birch_b": 170.0, "birch_c": 170.0, "pine_a": 170.0, "crate": 200.0, "sandbags": 260.0, "tyre": 150.0}
 	var q := [0.6, 1.0, 1.5][clampi(Game.quality, 0, 2)] as float
 	for k in _inst:
 		var mesh := Mats.mesh(k)
 		if mesh == null:
 			continue
 		var cells := {}
-		var cs := 64.0 if k == "grass" else 256.0
+		var cs := 64.0 if k == "grass" else 128.0
 		for t: Transform3D in _inst[k]:
 			var c := Vector2i(floori(t.origin.x / cs), floori(t.origin.z / cs))
 			if not cells.has(c):
@@ -339,8 +371,8 @@ func _flush() -> void:
 # ---------- объекты ----------
 func _make_home() -> void:
 	block(home.x, home.z, 26)
-	for i in 5:
-		put("sandbags", home.x + cos(i * 1.25) * 6.0, home.z + sin(i * 1.25) * 6.0, -i * 1.25 + 1.57)
+	for i in 9:
+		put("sandbags", home.x + cos(i * 0.55 + 0.6) * 6.0, home.z + sin(i * 0.55 + 0.6) * 6.0, -i * 0.55 - 0.6 + 1.57)
 	put("crate", home.x - 3, home.z + 2, 0.4)
 	put("crate", home.x - 3.6, home.z + 0.6, 1.1)
 	put("generator", home.x + 4, home.z + 3, 2.0)
@@ -350,15 +382,15 @@ func _make_home() -> void:
 func _make_base() -> void:
 	block(base.x, base.z, 95)
 	# бруствер по кругу с проходом и внутренние капониры
-	for ring in [[72.0, 46], [34.0, 18]]:
+	for ring in [[72.0, 124], [34.0, 56]]:
 		for i in int(ring[1]):
 			var a := TAU * i / float(ring[1])
 			if absf(angle_difference(a, 0.95)) < 0.16:
 				continue
 			var p := Vector2(base.x + cos(a) * float(ring[0]), base.z + sin(a) * float(ring[0]))
-			put("sandbags", p.x, p.y, -a + PI * 0.5, 1.3)
+			put("sandbags", p.x, p.y, -a + PI * 0.5, 1.1)
 			if ring[0] > 50.0:
-				solid(on(p.x, p.y, 0.5), Vector3(8.5, 1.4, 1.6), -a + PI * 0.5)
+				solid(on(p.x, p.y, 0.4), Vector3(3.7, 0.9, 0.9), -a + PI * 0.5)
 	for i in 16:
 		var a := rng.randf() * TAU
 		var r := rng.randf_range(10, 60)
@@ -569,14 +601,14 @@ func _make_trees() -> void:
 	var kinds := ["birch_a", "birch_c", "birch_b", "birch_c", "pine_a"]
 	# посадки по межам полей: два ряда деревьев и кусты
 	for gx in range(-4, 5):
-		for seg in range(-34, 34):
-			if fposmod(sin(gx * 7.1 + floorf(seg / 5.0) * 3.3) * 91.7, 1.0) < 0.22:
+		for seg in range(-90, 90):
+			if fposmod(sin(gx * 7.1 + floorf(seg / 13.0) * 3.3) * 91.7, 1.0) < 0.22:
 				continue
 			for row in 2:
-				var q := Vector2((gx + 0.5) * 250.0 + (row - 0.5) * 6.5 + rng.randfn(0, 0.9), seg * 28.0 * 1.0 + row * 12.0 + rng.randf_range(-5, 5))
+				var q := Vector2((gx + 0.5) * 250.0 + (row - 0.5) * 6.5 + rng.randfn(0, 0.9), seg * 11.0 + row * 5.0 + rng.randf_range(-3, 3))
 				var p := q.rotated(0.22) + Vector2(40, -20)
 				if absf(p.x) < 985 and absf(p.y) < 985 and _tree_ok(p):
-					var k: String = kinds[(rng.randi() + gx * 3) % 5] if rng.randf() < 0.3 else kinds[absi(gx * 2 + int(floorf(seg / 12.0))) % 5]
+					var k: String = kinds[(rng.randi() + gx * 3) % 5] if rng.randf() < 0.3 else kinds[absi(gx * 2 + int(floorf(seg / 30.0))) % 5]
 					_tree(k, p)
 				for j in 2:
 					var b := p + Vector2(rng.randfn(0, 4), rng.randfn(0, 6))

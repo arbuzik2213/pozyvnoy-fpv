@@ -52,6 +52,12 @@ static func scene(n: String) -> Node3D:
 		ps = load(p) as PackedScene
 		_pack[n] = ps
 	var r := ps.instantiate() as Node3D
+	if n in ["t80", "btr70", "mtlb", "m777"]:
+		for mi: MeshInstance3D in r.find_children("*", "MeshInstance3D", true, false):
+			for i in mi.mesh.get_surface_count():
+				var m := mi.mesh.surface_get_material(i) as StandardMaterial3D
+				if m:
+					m.vertex_color_use_as_albedo = true
 	if Game.autotest != "":
 		printerr("LAP done ", n, " ", Time.get_ticks_msec())
 	return r

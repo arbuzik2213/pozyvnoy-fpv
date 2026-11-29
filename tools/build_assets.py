@@ -118,7 +118,7 @@ def export(n, o=None, px=512, anim=False):
     images(px)
     if o:
         pick(o)
-    bpy.ops.export_scene.gltf(filepath=f'{OUT}/{n}.glb', export_format='GLB', use_selection=bool(o), export_yup=True, export_tangents=False,
+    bpy.ops.export_scene.gltf(filepath=f'{OUT}/{n}.glb', export_format='GLB', use_selection=bool(o), export_yup=True, export_tangents=False, export_vertex_color='ACTIVE' if o and o.data.color_attributes and o.data.materials[0].name.startswith('paint') else 'NONE',
                               export_animations=anim, **({'export_animation_mode': 'ACTIONS', 'export_force_sampling': True, 'export_optimize_animation_size': True} if anim else {}))
     print('##', n, sum(tris(m) for m in meshes()), 'tris', os.path.getsize(f'{OUT}/{n}.glb') >> 10, 'KB')
 
@@ -304,7 +304,7 @@ def sandbags():
     o = join()
     cut(o, lambda v: v.x > .4 and v.y < -.2)
     decimate(o, 1400)
-    place(o, 0, size=5.6, axis=0)
+    place(o, 0, size=3.2, axis=0)
     export('sandbags', o)
     render('sandbags', [o])
 

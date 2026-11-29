@@ -18,7 +18,7 @@ void fragment() {
 	float t = mod(TIME, 60.0);
 	vec2 c = f - 0.5;
 	float r2 = dot(c, c);
-	c *= 1.0 + an * (0.16 * r2 - 0.03);
+	c *= 1.0 + an * (0.16 * r2 - 0.085);
 	vec2 q = c + 0.5;
 	float line = floor(q.y * 288.0);
 	float tick = floor(t * 25.0);
@@ -29,6 +29,7 @@ void fragment() {
 	float hit = step(1.0 - bad * bad * (0.25 + zone * 0.75), h2(vec2(line, tick)));
 	q.x += (h2(vec2(line + 11.0, tick + 3.0)) - 0.5) * 0.14 * hit * an;
 	q.x += (h1(line * 0.05 + tick) - 0.5) * 0.003 * an * (0.3 + bad);
+	q.y = clamp(q.y, 0.001, 0.999);
 	q.y = fract(q.y + step(0.93, bad) * step(0.6, h1(tick * 0.13)) * h1(tick) * an);
 	// залипшие блоки
 	vec2 grid = vec2(26.0, 18.0);

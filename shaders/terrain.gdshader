@@ -26,8 +26,10 @@ void fragment() {
 	vec3 g = mix(texture(grass_a, p * 0.22).rgb, texture(grass_a, p.yx * 0.031).rgb, 0.45);
 	vec3 d = mix(texture(dirt_a, p * 0.25).rgb, texture(dirt_a, p.yx * 0.037).rgb, 0.4);
 	vec3 s = mix(texture(soil_a, p * 0.2).rgb, texture(soil_a, p.yx * 0.029).rgb, 0.4);
-	g *= mix(vec3(0.72, 0.78, 0.55), vec3(1.12, 1.04, 0.74), n1);
-	g = mix(g, g * vec3(1.3, 1.12, 0.72), smoothstep(0.55, 0.8, n2 * 0.5 + n1 * 0.5));
+	g *= mix(vec3(0.50, 0.58, 0.40), vec3(0.74, 0.74, 0.52), n1);
+	g = mix(g, g * vec3(1.12, 1.0, 0.82), smoothstep(0.55, 0.8, n2 * 0.5 + n1 * 0.5));
+	g = mix(vec3(dot(g, vec3(0.33))), g, 0.72);
+	d = mix(vec3(dot(d, vec3(0.33))), d, 0.7);
 	// борозды пашни
 	float fur = sin((p.x * 0.8 + p.y * 0.6) * 5.2 + n2 * 1.5);
 	float far = smoothstep(220.0, 40.0, length(VERTEX));
