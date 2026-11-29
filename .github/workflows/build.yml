@@ -23,6 +23,7 @@ jobs:
           grep -E "SCRIPT ERROR|Parse Error|ERROR|at:" import.log | head -60 || true
           ! grep -qE 'Parse Error|Compile Error' import.log
       - name: Shots
+        if: inputs.one != 'fast'
         env: {ONE: "${{ inputs.one }}"}
         run: |
           mkdir -p shots; export HOME=$HOME
@@ -33,7 +34,7 @@ jobs:
           ls shots
       - uses: actions/upload-artifact@v4
         if: always()
-        with: {name: shots, path: shots, retention-days: 5}
+        with: {name: shots, path: shots, retention-days: 5, if-no-files-found: ignore}
       - name: APK
         if: inputs.apk == 'yes'
         run: |
