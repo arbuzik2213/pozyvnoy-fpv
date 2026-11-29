@@ -35,4 +35,10 @@ static func apply(l: String) -> void:
 		for k in EN:
 			t.add_message(k, EN[k])
 		TranslationServer.add_translation(t)
+		# без русской таблицы Godot откатывается на английский
+		var r := Translation.new()
+		r.locale = "ru"
+		for k in EN:
+			r.add_message(k, k)
+		TranslationServer.add_translation(r)
 	TranslationServer.set_locale(l)

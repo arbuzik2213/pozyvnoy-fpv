@@ -42,3 +42,7 @@ environment/defaults/default_clear_color=Color(0, 0, 0, 1)
 [threading]
 
 worker_pool/max_threads=16
+
+[internationalization]
+
+locale/fallback="ru"

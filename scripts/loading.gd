@@ -42,7 +42,7 @@ func _ready() -> void:
 	_c.add_child(_what)
 	var tip := Ui.label(TIPS[randi() % TIPS.size()], 21, Ui.INK)
 	tip.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
-	tip.position += Vector2(56, -66)
+	tip.position += Vector2(56, -56)
 	_c.add_child(tip)
 
 func step(what: String, k: float) -> void:
@@ -77,7 +77,7 @@ func _draw() -> void:
 		var p := o + Vector2.from_angle(a) * r * (0.25 + 0.1 * i)
 		var fade := 1.0 - fposmod(_t * 1.6 - a, TAU) / TAU
 		_c.draw_circle(p, 4.0, Color(0.95, 0.75, 0.35, fade * fade))
-	var bar := Rect2(56, s.y - 92, s.x - 112, 8)
+	var bar := Rect2(56, s.y - 98, s.x - 112, 8)
 	_c.draw_rect(bar, Color(1, 1, 1, 0.10))
 	_c.draw_rect(Rect2(bar.position, Vector2(bar.size.x * _show, 8)), Ui.ACC)
 	for i in range(1, 20):
