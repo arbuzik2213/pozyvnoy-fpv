@@ -68,7 +68,7 @@ func _ready() -> void:
 	for x in [-1.0, 1.0]:
 		_b(Vector3(x * W * 0.5, 0.12, -0.07), Vector3(0.016, 0.25, 0.165), edge)
 		_b(Vector3(x * 0.13, 0.27, -0.07), Vector3(0.014, 0.06, 0.02), met)
-		for y in [0.02, 0.22]:
+		for y in [0.222]:
 			_cyl(Vector3(x * 0.183, y, 0.012), 0.004, 0.004, met, self)
 	_b(Vector3(0, 0.30, -0.07), Vector3(0.28, 0.02, 0.026), blk)
 	# шкала под стеклом
@@ -95,16 +95,16 @@ func _ready() -> void:
 		var half := sqrt(maxf(0.0, 0.0036 - pow(y - 0.078, 2.0)))
 		if half > 0.006:
 			_b(Vector3(-0.118, y, 0.0145), Vector3(half * 2.0, 0.0032, 0.003), face)
-	tune = _knob(Vector3(0.042, 0.088, 0.012), 0.047)
-	volume = _knob(Vector3(0.150, 0.098, 0.012), 0.030)
-	_txt("НАСТРОЙКА", Vector3(0.042, 0.032, 0.0125), 0.0095, Color(0.62, 0.60, 0.48))
-	_txt("ГРОМКОСТЬ", Vector3(0.150, 0.060, 0.0125), 0.0085, Color(0.62, 0.60, 0.48))
-	for a in [["power", 0.105, "ВКЛ"], ["next", 0.138, "ПЕСНЯ"], ["mp3", 0.171, "+ MP3"]]:
+	tune = _knob(Vector3(0.030, 0.094, 0.012), 0.042)
+	volume = _knob(Vector3(0.140, 0.108, 0.012), 0.028)
+	_txt("НАСТРОЙКА", Vector3(0.030, 0.034, 0.0135), 0.0095, Color(0.62, 0.60, 0.48))
+	_txt("ГРОМКОСТЬ", Vector3(0.140, 0.066, 0.0135), 0.0085, Color(0.62, 0.60, 0.48))
+	for a in [["power", 0.098, "ВКЛ"], ["next", 0.132, "ПЕСНЯ"], ["mp3", 0.166, "+ MP3"]]:
 		var n := Node3D.new()
-		n.position = Vector3(a[1], 0.036, 0.012)
+		n.position = Vector3(a[1], 0.041, 0.012)
 		add_child(n)
 		_b(Vector3(0, 0, 0.004), Vector3(0.026, 0.014, 0.010), Mats.flat(Color(0.55, 0.22, 0.08), 0.5) if a[0] == "power" else blk, n)
-		_txt(a[2], Vector3(0, -0.015, 0.001), 0.0075, Color(0.70, 0.67, 0.54), n)
+		_txt(a[2], Vector3(0, -0.0145, 0.0035), 0.0075, Color(0.70, 0.67, 0.54), n)
 		_btn[a[0]] = n
 	# антенна
 	var an := _cyl(Vector3(0.17, 0.44, -0.11), 0.0025, 0.42, met, self)

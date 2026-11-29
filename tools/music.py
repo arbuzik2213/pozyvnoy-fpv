@@ -18,7 +18,7 @@ def save(url, name, title, author):
     try:
         open('/tmp/m.bin', 'wb').write(g(url))
         subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', '/tmp/m.bin', '-vn', '-t', '200', '-af', 'loudnorm=I=-21:TP=-3:LRA=9,afade=t=in:d=1.2', '-ac', '2', '-ar', '44100', '-c:a', 'libvorbis', '-q:a', '1.5', out], check=True)
-        CR.append(f'{title} — {author}, CC0')
+        CR.append(f'{title} — opengameart.org/content/{title.replace(chr(32), chr(45))}, CC0')
         print('## music', name, os.path.getsize(out) >> 10, 'KB')
         return True
     except Exception as e:
