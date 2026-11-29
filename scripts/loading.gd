@@ -46,7 +46,8 @@ func _ready() -> void:
 	_c.add_child(tip)
 
 func step(what: String, k: float) -> void:
-	_what.text = what
+	if _what:
+		_what.text = what
 	_k = k
 
 func _process(dt: float) -> void:

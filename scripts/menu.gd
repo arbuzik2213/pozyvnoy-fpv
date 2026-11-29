@@ -487,7 +487,11 @@ func _launch() -> void:
 	t.set_ease(Tween.EASE_IN_OUT).set_trans(Tween.TRANS_CUBIC)
 	t.tween_property(cam, "position", Vector3(0.0, 1.0, -1.12), 1.0)
 	t.tween_property(cam, "rotation_degrees", Vector3(-12, 0, 0), 1.0)
-	t.chain().tween_callback(func() -> void: get_tree().change_scene_to_file("res://scenes/flight.tscn"))
+	t.chain().tween_callback(func() -> void:
+		Game.show_loading()
+		for i in 3:
+			await get_tree().process_frame
+		get_tree().change_scene_to_file("res://scenes/flight.tscn"))
 
 func _process(dt: float) -> void:
 	_t += dt

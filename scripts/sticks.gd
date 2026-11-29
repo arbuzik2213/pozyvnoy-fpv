@@ -12,6 +12,7 @@ var _id := [-1, -1]
 var _c := [Vector2.ZERO, Vector2.ZERO]
 var _v := [Vector2.ZERO, Vector2.ZERO]
 var _t := 0.0
+var _sig := []
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -84,7 +85,10 @@ func _process(dt: float) -> void:
 	else:
 		_thr = clampf(_thr + kt * dt * 0.8, 0.0, 1.0)
 	out = o.clamp(Vector4(-1, -1, -1, 0), Vector4.ONE)
-	queue_redraw()
+	var sig := [_v[0], _v[1], _id[0], _id[1], _thr, spring_throttle, _sz()]
+	if hint != "" or sig != _sig:
+		_sig = sig
+		queue_redraw()
 
 func _tri(c: Vector2, d: Vector2, s: float, col: Color) -> void:
 	var n := Vector2(-d.y, d.x)

@@ -24,6 +24,7 @@ var warn := ""
 var noise := 0.0
 var _tx := {}
 var _t := 0.0
+var _acc := 0.0
 var _cell := Vector2(32, 36)
 var _org := Vector2.ZERO
 
@@ -53,7 +54,11 @@ func _bake(rows: Array, w: int) -> ImageTexture:
 
 func _process(dt: float) -> void:
 	_t += dt
-	queue_redraw()
+	# OSD обновляется 20 раз в секунду, как настоящий
+	_acc += dt
+	if _acc > 0.05:
+		_acc = 0.0
+		queue_redraw()
 
 func _put(p: Vector2, k: String) -> void:
 	if _tx.has(k):
@@ -81,7 +86,7 @@ func _draw() -> void:
 	_org = Vector2((size.x - w) * 0.5 + w * 0.04, size.y * 0.05)
 	_cell = Vector2(w * 0.93 / 30.0, size.y * 0.92 / 16.0)
 	text(1, 1, "R:%d:%d" % [d["ch"], d["mw"]])
-	text(17.6, 2.2, "%dKMH" % int(d["speed"]))
+	text(24.6, 2.2, "%dKMH" % int(d["speed"]))
 	icon(0.8, 10.0, "sig")
 	text(2.4, 10.0, "%d" % d["rssi"])
 	icon(0.8, 11.2, "lq")
@@ -97,7 +102,7 @@ func _draw() -> void:
 	text(24.0, 13.6, "%02d:%02d" % [int(d["time"] / 60.0), int(d["time"]) % 60])
 	ctext(13.6, d["name"])
 	text(24.6, 1, "%dm" % int(d["alt"]))
-	text(10.6, 2.2, d["extra"])
+	text(1, 2.2, d["extra"])
 	_arrow(d["home_dir"])
 	text(14.4, 1, "%dm" % int(d["home"]))
 	_cross()

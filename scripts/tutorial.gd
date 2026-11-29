@@ -28,7 +28,7 @@ func start(flight: Node) -> void:
 	_lbl.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	_lbl.offset_left = -330
 	_lbl.offset_right = 330
-	_lbl.offset_top = 128
+	_lbl.offset_top = 190
 	_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_lbl.add_theme_stylebox_override("normal", Ui.box(Color(0.04, 0.04, 0.03, 0.78), Ui.ACC, 4, 16))

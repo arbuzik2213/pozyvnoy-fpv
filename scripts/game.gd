@@ -131,3 +131,16 @@ func apply_video(menu: bool) -> void:
 	v.scaling_3d_scale = 0.9 if menu else [0.55, 0.7, 0.9][quality]
 	v.msaa_3d = Viewport.MSAA_2X if menu or quality == 2 else Viewport.MSAA_DISABLED
 	v.mesh_lod_threshold = [6.0, 3.5, 2.0][quality]
+
+var _lo: Loading
+## Экран загрузки живёт над сценами: появляется сразу по нажатию и держится до готовности.
+func show_loading() -> void:
+	_lo = Loading.new()
+	get_tree().root.add_child(_lo)
+	_lo.step("Гружу модели", 0.0)
+
+func take_loading() -> Loading:
+	if not is_instance_valid(_lo):
+		_lo = Loading.new()
+		get_tree().root.add_child.call_deferred(_lo)
+	return _lo

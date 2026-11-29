@@ -69,6 +69,14 @@ static func mesh(n: String) -> Mesh:
 		var a := s.find_children("*", "MeshInstance3D", true, false)
 		_mesh[n] = (a[0] as MeshInstance3D).mesh if a.size() > 0 else null
 		s.free()
+		if n.begins_with("pine") and not n.ends_with("_far") and _mesh[n] != null:
+			for i in (_mesh[n] as Mesh).get_surface_count():
+				var pm := (_mesh[n] as Mesh).surface_get_material(i) as StandardMaterial3D
+				if pm:
+					pm.albedo_color = Color(0.42, 0.50, 0.36)
+					pm.roughness = 1.0
+					pm.metallic_specular = 0.0
+					pm.normal_enabled = false
 		if n.ends_with("_far") and _mesh[n] != null:
 			_mesh[n] = _lit(_mesh[n])
 	return _mesh[n]

@@ -64,8 +64,7 @@ func _ready() -> void:
 	_spec = Game.DRONES[Game.drone]
 	Game.apply_video(false)
 	drones_left = int(_spec["count"]) + int(Game.brig()["drones"])
-	var lo := Loading.new()
-	add_child(lo)
+	var lo := Game.take_loading()
 	await get_tree().process_frame
 	await get_tree().process_frame
 	world = World.new()
@@ -690,10 +689,12 @@ func _perf(dt: float) -> void:
 	var f := Engine.get_frames_per_second()
 	var cap := float(Engine.max_fps)
 	var base: float = [0.55, 0.7, 0.9][Game.quality]
-	if f < cap * 0.8:
-		_scale = maxf(_scale - 0.1, 0.5)
-	elif f > cap * 0.95:
-		_scale = minf(_scale + 0.03, 1.0)
+	# чёткость снижаем, только если не успевает видеочип; процессор это не ускорит
+	var gpu := RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid())
+	if gpu > 800.0 / cap:
+		_scale = maxf(_scale - 0.08, 0.6)
+	elif gpu < 550.0 / cap:
+		_scale = minf(_scale + 0.04, 1.0)
 	get_viewport().scaling_3d_scale = base * _scale
 	if _fps and Game.show_fps:
 		var rid := get_viewport().get_viewport_rid()
