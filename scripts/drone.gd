@@ -3,6 +3,8 @@ extends RigidBody3D
 ## Физика квадрокоптера: четыре мотора с инерцией, ПИД по угловой скорости,
 ## просадка батареи, квадратичное сопротивление, ветер, прокваш и эффект земли.
 
+signal bumped(hard: bool)
+signal part_lost(part: String)
 signal crashed(hit: Object, speed: float, pos: Vector3)
 
 const RHO := 1.22
@@ -20,6 +22,9 @@ var acro := false
 var assist := true
 var _flip := 0.0
 var _auto := 0.0
+var parts := {"prop": true, "antenna": true, "camera": true, "charge": true}
+var _hit_cd := 0.0
+var _shake_t := 0.0
 var link_ok := true
 var motor: Array[float] = [0.0, 0.0, 0.0, 0.0]
 var health: Array[float] = [1.0, 1.0, 1.0, 1.0]
@@ -82,6 +87,8 @@ func _physics_process(dt: float) -> void:
 	if spec.is_empty():
 		return
 	_last_vel = linear_velocity
+	_hit_cd = maxf(_hit_cd - dt, 0.0)
+	_shake_t = maxf(_shake_t - dt, 0.0)
 	_battery(dt)
 	var tau: float = spec["tau"]
 	var twr: float = spec["twr"]
@@ -169,6 +176,8 @@ func _physics_process(dt: float) -> void:
 	apply_central_force(-(b * drag))
 	apply_torque(-angular_velocity * 0.0016 * mass)
 	if on:
+		if not parts["prop"]:
+			apply_torque(b * Vector3(sin(flight_time * 47.0), 0, cos(flight_time * 41.0)) * 0.012 * mass * throttle_now())
 		apply_torque(b * (wind.turb(global_position) * 0.018 * mass * _arm))
 		flight_time += dt
 
@@ -217,12 +226,54 @@ func die(hit: Object) -> void:
 		alive = false
 		crashed.emit(hit, _last_vel.length(), global_position)
 
+## Слегка задел: качнуло. Сильнее: отвалилась деталь. Совсем сильно: конец.
 func _on_hit(o: Node) -> void:
 	if not alive or not armed:
 		return
 	var sp := _last_vel.length()
 	var dv := (_last_vel - linear_velocity).length()
-	if (sp > 2.0 and o.is_in_group("hit")) or dv > 4.0 or sp > 4.5:
+	# техника, люди, чужие дроны: ударный подрывается
+	if spec["kind"] == "strike" and parts["charge"] and sp > 2.0 and o.is_in_group("hit"):
 		die(o)
-	elif dv > 2.5:
-		damage(0.15)
+		return
+	var k := maxf(dv, sp * 0.55)
+	if k > 9.0:
+		die(o)
+		return
+	if _hit_cd > 0.0 or k < 0.8:
+		return
+	_hit_cd = 0.35
+	var w := clampf(k * 0.11, 0.1, 0.9)
+	apply_torque_impulse(Vector3(randf_range(-1, 1), randf_range(-0.6, 0.6), randf_range(-1, 1)).normalized() * w * 0.05 * mass)
+	apply_central_impulse(-_last_vel.normalized() * minf(sp, 4.0) * 0.25 * mass)
+	_shake_t = clampf(k * 0.09, 0.15, 0.7)
+	bumped.emit(k > 3.6)
+	if k > 3.6:
+		lose_part()
+
+func lose_part() -> void:
+	var left := []
+	for p in parts:
+		if parts[p] and not (p == "charge" and spec["kind"] != "strike"):
+			left.append(p)
+	if left.is_empty():
+		die(null)
+		return
+	var p: String = left[randi() % left.size()]
+	parts[p] = false
+	if p == "prop":
+		# лопасть отлетела: мотор тянет хуже, дрон трясёт и уводит
+		health[randi() % 4] = 0.62
+	part_lost.emit(p)
+
+## Посадка дома: батарея, винты, антенна, камера, заряд.
+func repair() -> bool:
+	var need := used_mah > 60.0
+	for i in 4:
+		need = need or health[i] < 1.0
+		health[i] = 1.0
+	for p in parts:
+		need = need or not parts[p]
+		parts[p] = true
+	used_mah = 0.0
+	return need

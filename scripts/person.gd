@@ -19,6 +19,8 @@ var state := IDLE
 var home_pos := Vector3.ZERO
 var roam := 18.0
 var skill := 0.5
+var grid := -1           # номер перекрёстка, если гуляет по улицам
+var side := 5.4
 var seen := 0.0          # накопленная уверенность, 1 = заметил
 var speed := 0.0
 var goal := Vector3.ZERO
@@ -125,7 +127,7 @@ func _sense() -> void:
 	if dist < 230.0:
 		var front := (-global_transform.basis.z).dot(to / dist) > 0.2
 		if (front or seen > 0.35 or dist < 25.0) and los(d.global_position):
-			gain += 0.32 * (1.0 - dist / 260.0) * flight.visibility
+			gain += 0.22 * (1.0 - dist / 260.0) * flight.visibility * (0.45 if d.global_position.y - global_position.y > 55.0 else 1.0)
 	seen = clampf(seen + (gain if gain > 0.0 else -0.025), 0.0, 1.5)
 
 func los(p: Vector3) -> bool:
@@ -184,13 +186,33 @@ func _patrol() -> void:
 		_wait = 1.0
 	if state == IDLE:
 		_wait -= 0.25
-		if _wait <= 0.0:
+		if _wait <= 0.0 and grid >= 0:
+			_walk_next()
+		elif _wait <= 0.0:
 			var a := _rng.randf() * TAU
 			goal = home_pos + Vector3(cos(a), 0, sin(a)) * _rng.randf_range(3, roam)
 			state = WALK
-	elif flat_dist(goal) < 1.0:
-		state = IDLE
-		_wait = _rng.randf_range(2, 9)
+	elif flat_dist(goal) < 1.2:
+		if grid >= 0 and _rng.randf() < 0.8:
+			_walk_next()
+		else:
+			state = IDLE
+			_wait = _rng.randf_range(2, 9)
+
+## Следующий перекрёсток: по тротуару, без разворота на месте.
+var _prev := -1
+func _walk_next() -> void:
+	var l: Array = world.links[grid].duplicate()
+	if l.size() > 1:
+		l.erase(_prev)
+	var n: int = l[_rng.randi() % l.size()]
+	var a: Vector2 = world.nodes[grid]
+	var b: Vector2 = world.nodes[n]
+	_prev = grid
+	grid = n
+	var q := b + (b - a).normalized().orthogonal() * side - (b - a).normalized() * 5.0
+	goal = world.on(q.x, q.y)
+	state = WALK
 
 func flat_dist(p: Vector3) -> float:
 	return Vector2(p.x - global_position.x, p.z - global_position.z).length()
@@ -293,7 +315,7 @@ func _shoot() -> void:
 	if _mag <= 0:
 		_mag = 30
 		_cool = 3.2
-	flight.enemy_shot(global_position + Vector3(0, 1.5, 0) + to.normalized() * 0.7, 880.0, lerpf(0.032, 0.016, skill), 0.22)
+	flight.enemy_shot(global_position + Vector3(0, 1.5, 0) + to.normalized() * 0.7, 880.0, lerpf(0.046, 0.024, skill), 0.15)
 
 func die() -> void:
 	if state == DEAD:

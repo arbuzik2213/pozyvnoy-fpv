@@ -35,13 +35,19 @@ const MAPS := {
 # mass кг, twr — тяга/вес, cap мА·ч, hover_a А в висении, cda м² (бок, верх, лоб), tau с, rate °/с
 const DRONES := {
 	"fpv7": {"name": "Шершень-7", "osd": "SHERSHEN7", "kind": "strike", "about": "Ударный FPV, 7 дюймов. Быстрый и вёрткий.",
-		"mass": 1.75, "twr": 4.2, "cells": 6, "cap": 2600.0, "hover_a": 17.0, "cda": Vector3(0.020, 0.034, 0.017), "tau": 0.045, "rate": 560.0, "tilt": 26.0, "power": 1.0, "count": 4},
+		"mass": 1.75, "twr": 4.2, "cells": 6, "cap": 2600.0, "hover_a": 17.0, "cda": Vector3(0.020, 0.034, 0.017), "tau": 0.045, "rate": 560.0, "tilt": 26.0, "power": 1.0, "count": 8},
+	"fpv5": {"name": "Искра-5", "osd": "ISKRA5", "kind": "strike", "about": "Лёгкий и самый быстрый. Заряд слабый.",
+		"mass": 0.82, "twr": 6.2, "cells": 6, "cap": 1500.0, "hover_a": 8.5, "cda": Vector3(0.010, 0.018, 0.0085), "tau": 0.032, "rate": 720.0, "tilt": 32.0, "power": 0.6, "count": 8},
+	"fiber": {"name": "Нить-8", "osd": "NIT8", "kind": "strike", "about": "На оптоволокне: помех и РЭБ не боится, катушка 2 км.", "fiber": 2000.0,
+		"mass": 2.6, "twr": 3.4, "cells": 6, "cap": 4200.0, "hover_a": 24.0, "cda": Vector3(0.028, 0.046, 0.024), "tau": 0.06, "rate": 420.0, "tilt": 20.0, "power": 1.2, "count": 5},
+	"hunter": {"name": "Ястреб", "osd": "YASTREB", "kind": "strike", "about": "Перехватчик: догоняет чужие дроны, подрывается рядом.", "prox": 3.0,
+		"mass": 1.2, "twr": 5.4, "cells": 6, "cap": 2100.0, "hover_a": 12.0, "cda": Vector3(0.012, 0.022, 0.010), "tau": 0.036, "rate": 620.0, "tilt": 30.0, "power": 0.7, "count": 6},
 	"fpv10": {"name": "Молот-10", "osd": "MOLOT10", "kind": "strike", "about": "Тяжёлый ударный. Медленнее, бьёт сильнее.",
-		"mass": 4.1, "twr": 3.0, "cells": 6, "cap": 6000.0, "hover_a": 34.0, "cda": Vector3(0.040, 0.070, 0.036), "tau": 0.085, "rate": 340.0, "tilt": 20.0, "power": 1.9, "count": 3},
+		"mass": 4.1, "twr": 3.0, "cells": 6, "cap": 6000.0, "hover_a": 34.0, "cda": Vector3(0.040, 0.070, 0.036), "tau": 0.085, "rate": 340.0, "tilt": 20.0, "power": 1.9, "count": 6},
 	"bomber": {"name": "Сова-9", "osd": "SOVA9", "kind": "bomber", "about": "Сбросник: три заряда, камера вниз, возвращается.",
-		"mass": 3.4, "twr": 2.8, "cells": 6, "cap": 7000.0, "hover_a": 27.0, "cda": Vector3(0.038, 0.060, 0.036), "tau": 0.08, "rate": 260.0, "tilt": -55.0, "power": 0.8, "count": 2},
+		"mass": 3.4, "twr": 2.8, "cells": 6, "cap": 7000.0, "hover_a": 27.0, "cda": Vector3(0.038, 0.060, 0.036), "tau": 0.08, "rate": 260.0, "tilt": -55.0, "power": 0.8, "count": 4},
 	"recon": {"name": "Око-3", "osd": "OKO3", "kind": "recon", "about": "Разведчик: зум, метки, сам держит место.",
-		"mass": 0.92, "twr": 2.2, "cells": 4, "cap": 5000.0, "hover_a": 9.0, "cda": Vector3(0.016, 0.026, 0.014), "tau": 0.05, "rate": 220.0, "tilt": -15.0, "power": 0.0, "count": 2},
+		"mass": 0.92, "twr": 2.2, "cells": 4, "cap": 5000.0, "hover_a": 9.0, "cda": Vector3(0.016, 0.026, 0.014), "tau": 0.05, "rate": 220.0, "tilt": -15.0, "power": 0.0, "count": 4},
 }
 
 

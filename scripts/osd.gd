@@ -22,6 +22,10 @@ const ICONS := {
 var d := {}
 var warn := ""
 var noise := 0.0
+var mark := Vector2.INF
+var mark_txt := ""
+var cracked := false
+var _crack: Array = []
 var _tx := {}
 var _t := 0.0
 var _acc := 0.0
@@ -106,6 +110,17 @@ func _draw() -> void:
 	_arrow(d["home_dir"])
 	text(14.4, 1, "%dm" % int(d["home"]))
 	_cross()
+	if mark != Vector2.INF:
+		var r := _cell.y * 0.55
+		for k in 2:
+			var col := Color(0, 0, 0, 0.8) if k == 0 else Color(1.0, 0.80, 0.25)
+			var wd := 5.0 if k == 0 else 2.4
+			for c in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+				draw_polyline(PackedVector2Array([mark + c * r - Vector2(c.x, 0) * r * 0.55, mark + c * r, mark + c * r - Vector2(0, c.y) * r * 0.55]), col, wd)
+		for i in mark_txt.length():
+			_put(mark + Vector2((i - mark_txt.length() * 0.5) * _cell.x * 0.8, r * 1.25), mark_txt[i])
+	if cracked:
+		_draw_crack()
 	if warn != "" and fmod(_t, 0.7) < 0.48:
 		ctext(9.4, warn)
 
@@ -129,3 +144,20 @@ func _cross() -> void:
 		var q := s * (1.4 if k == 0 else 0.8)
 		for o in [Vector2(7, 0), Vector2(9.6, 0), Vector2(12.2, 0), Vector2(-7, 0), Vector2(-9.6, 0), Vector2(-12.2, 0), Vector2(0, 7), Vector2(0, -7)]:
 			draw_rect(Rect2(c + o * s - Vector2.ONE * q, Vector2.ONE * q * 2.0), col)
+
+## Треснувшая линза: лучи от точки удара.
+func _draw_crack() -> void:
+	if _crack.is_empty():
+		for i in 11:
+			var pts := PackedVector2Array([Vector2(0.66, 0.36)])
+			var a := i * TAU / 11.0 + randf() * 0.4
+			for k in 7:
+				a += randf_range(-0.35, 0.35)
+				pts.append(pts[-1] + Vector2.from_angle(a) * Vector2(0.05, 0.08) * randf_range(0.6, 1.5))
+			_crack.append(pts)
+	for l: PackedVector2Array in _crack:
+		var q := PackedVector2Array()
+		for p in l:
+			q.append(p * size)
+		draw_polyline(q, Color(0, 0, 0, 0.5), 3.0)
+		draw_polyline(q, Color(0.9, 0.95, 1.0, 0.55), 1.2)

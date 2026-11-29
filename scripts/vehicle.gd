@@ -163,7 +163,7 @@ func tick(dt: float, range_: float) -> void:
 		else:
 			_burst -= 1
 			_cool = 0.085
-			flight.enemy_shot(global_position + Vector3(0, _size.y + 0.3, 0), 850.0, 0.021, 0.3)
+			flight.enemy_shot(global_position + Vector3(0, _size.y + 0.3, 0), 850.0, 0.030, 0.2)
 
 ## Кто впереди на этой же дороге. Ищется три раза в секунду, а не каждый кадр.
 ## Колонна встала: голова подбита или увидели дрон. Экипаж наружу.

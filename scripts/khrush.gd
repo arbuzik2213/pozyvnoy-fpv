@@ -12,11 +12,11 @@ var _floors := 5
 var _bays := 16
 var _dmg := 0.5
 
-func setup(seed_: int, floors: int, dmg: float) -> void:
+func setup(seed_: int, floors: int, dmg: float, bays := 0) -> void:
 	_rng.seed = seed_
 	_floors = floors
 	_dmg = dmg
-	_bays = _rng.randi_range(13, 19)
+	_bays = bays if bays > 0 else _rng.randi_range(13, 19)
 
 func _ready() -> void:
 	for k in ["wall", "seam", "glass", "dark", "inside", "slab", "soot", "brick", "wood"]:

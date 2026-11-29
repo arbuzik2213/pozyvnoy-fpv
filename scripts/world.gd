@@ -22,6 +22,10 @@ var city_street: PackedVector2Array = []
 var center := Vector2(150, 90)         # село
 var city := Vector2(-430, -420)        # микрорайон
 var _mask: Image
+var town := Vector2(-420, 250)         # городок на трассе
+var streets: Array[PackedVector2Array] = []
+var nodes: Array[Vector2] = []          # перекрёстки тротуаров
+var links: Array = []                   # соседи перекрёстков
 var fields: Array = []                 # [centre, half, angle]
 var blocked: Array = []                # [Vector2, radius] куда не сажать деревья
 var _n1 := FastNoiseLite.new()
@@ -47,6 +51,7 @@ func prepare() -> void:
 		bases[i] = Vector3(bases[i].x * float(cfg["fx"]), 0, bases[i].z * float(cfg["fz"]))
 	center = _mir(center)
 	city = _mir(city)
+	town = _mir(town)
 	rng.seed = int(cfg["seed"])
 	_n1.seed = int(cfg["seed"])
 	_n1.frequency = 0.0016
@@ -71,6 +76,7 @@ func build(rain: float) -> void:
 	base = bases[0]
 	_make_village()
 	_make_city()
+	_make_town()
 	_make_farm()
 	_make_poles()
 	_merge()
@@ -114,6 +120,28 @@ func _curve(src: Array[Vector2]) -> PackedVector2Array:
 		c.add_point(r[i], -t, t)
 	return c.tessellate_even_length(5, 12.0)
 
+## Сетка улиц: us вдоль главной, vs поперёк. Перекрёстки становятся точками для пешеходов.
+func _grid(c: Vector2, d: Vector2, us: Array, vs: Array) -> void:
+	var s := d.orthogonal()
+	var base_i := nodes.size()
+	for v: float in vs:
+		streets.append(PackedVector2Array([c + d * us[0] + s * v, c + s * v, c + d * us[-1] + s * v]))
+	for u: float in us:
+		streets.append(PackedVector2Array([c + d * u + s * vs[0], c + d * u, c + d * u + s * vs[-1]]))
+	for j in vs.size():
+		for i in us.size():
+			nodes.append(c + d * us[i] + s * vs[j])
+			var l := []
+			if i > 0:
+				l.append(base_i + j * us.size() + i - 1)
+			if i < us.size() - 1:
+				l.append(base_i + j * us.size() + i + 1)
+			if j > 0:
+				l.append(base_i + (j - 1) * us.size() + i)
+			if j < vs.size() - 1:
+				l.append(base_i + (j + 1) * us.size() + i)
+			links.append(l)
+
 func _layout() -> void:
 	road = _curve([Vector2(-985, 410), Vector2(-760, 380), Vector2(-420, 250), Vector2(-120, 150), _mir(center), Vector2(360, -60), Vector2(480, -260), Vector2(660, -390), Vector2(985, -560)] as Array[Vector2])
 	roads = [road,
@@ -122,8 +150,12 @@ func _layout() -> void:
 		_curve([_mir(city), Vector2(-200, -560), Vector2(-20, -660), Vector2(260, -720), Vector2(480, -700), Vector2(660, -390)] as Array[Vector2])]
 	var dir := Vector2(0.45, 0.89).normalized()
 	street = PackedVector2Array([center - dir * 260.0, center, center + dir * 260.0])
-	var cd := Vector2(0.8, -0.6)
-	city_street = PackedVector2Array([city - cd * 250.0, city, city + cd * 250.0])
+	streets.clear()
+	nodes.clear()
+	links.clear()
+	city_street = PackedVector2Array([city - m2(0.7071, 0.7071) * 250.0, city, city + m2(0.7071, 0.7071) * 250.0])
+	_grid(city, m2(0.7071, 0.7071), [-288.0, -144.0, 0.0, 144.0, 288.0], [-115.0, 0.0, 115.0])
+	_grid(town, m2(0.90, -0.43).normalized(), [-165.0, -55.0, 55.0, 165.0], [-62.0, 0.0, 62.0])
 	# лоскуты полей
 	for gx in range(-4, 5):
 		for gz in range(-4, 5):
@@ -139,7 +171,7 @@ func _make_height() -> void:
 	var w := N + 1
 	height.resize(w * w)
 	var rel := float(cfg["relief"])
-	var flats := [[Vector2(home.x, home.z), 45.0], [center, 230.0], [city, 230.0]]
+	var flats := [[Vector2(home.x, home.z), 45.0], [center, 230.0], [city, 270.0], [town, 150.0]]
 	for b in bases:
 		flats.append([Vector2(b.x, b.z), 110.0])
 	for z in w:
@@ -171,7 +203,7 @@ func _make_mix() -> void:
 			else:
 				# грунтовка вдоль межи
 				c.g = 0.75 if absf(absf(l.x) - 121.0) < 3.0 else 0.0
-			if minf(p.distance_to(center), p.distance_to(city)) < 255.0:
+			if p.distance_to(center) < 255.0 or p.distance_to(city) < 310.0 or p.distance_to(town) < 180.0:
 				c.b = 0.0
 				c.g = 0.25
 			for bb in bases:
@@ -182,7 +214,8 @@ func _make_mix() -> void:
 	for r in roads:
 		_paint_line(r, 4.0, 0)
 	_paint_line(street, 3.2, 0)
-	_paint_line(city_street, 3.6, 0)
+	for st in streets:
+		_paint_line(st, 3.4, 0)
 	_paint_line(PackedVector2Array([Vector2(bases[0].x, bases[0].z), m2(660, -390)]), 3.0, 1)
 	_paint_line(PackedVector2Array([m2(650, 600), m2(780, 520)]), 3.0, 1)
 	_paint_line(PackedVector2Array([m2(60, -780), m2(20, -665)]), 3.0, 1)
@@ -810,29 +843,151 @@ func _fence(a: Vector2, b: Vector2) -> void:
 		mi.visibility_range_end = 260.0
 		add_child(mi)
 
-func _make_city() -> void:
-	var d := (city_street[1] - city_street[0]).normalized()
+func _block_ok(p: Vector2, d: Vector2, half: float, w: float) -> bool:
 	var s := d.orthogonal()
-	for i in range(-3, 4):
-		for k: float in [[-2.0, -1.0, 1.0, 2.0], [-3.0, -2.0, -1.0, 1.0, 2.0, 3.0], [-4.0, -3.0, -2.0, -1.0, 1.0, 2.0, 3.0, 4.0]][int(cfg["rows"]) - 2]:
-			var p := city + d * (i * 72.0) + s * k * 46.0
-			var turn := (i + int(k)) % 3 == 0
-			var ok := not on_road(p)
-			for q in [-24.0, -12.0, 12.0, 24.0]:
-				ok = ok and not on_road(p + (s if turn else d) * q)
-			if not ok:
-				continue
-			var b := Khrush.new()
-			b.setup(rng.randi(), rng.randi_range(4, 6), rng.randf_range(0.15, 0.95))
-			b.position = Vector3(p.x, low(p.x, p.y, 25.0, 6.5, -d.angle() + (PI * 0.5 if turn else 0.0)) - 0.1, p.y)
-			b.rotation.y = -d.angle() + (PI * 0.5 if turn else 0.0)
-			add_child(b)
-			block(p.x, p.y, 30)
-	for i in 26:
-		var p := city + d * rng.randf_range(-210, 210) + s * rng.randf_range(-130, 130)
+	for q in [-1.0, -0.5, 0.0, 0.5, 1.0]:
+		for e in [-1.0, 0.0, 1.0]:
+			if on_road(p + d * half * q + s * w * e):
+				return false
+	return true
+
+func _panel(p: Vector2, d: Vector2, floors: int, bays: int, dmg: float) -> bool:
+	var half := bays * 1.6
+	if not _block_ok(p, d, half, 7.0) or not is_free(p):
+		return false
+	var b := Khrush.new()
+	b.setup(rng.randi(), floors, dmg, bays)
+	var yaw := -d.angle()
+	b.position = Vector3(p.x, low(p.x, p.y, half, 6.5, yaw) - 0.1, p.y)
+	b.rotation.y = yaw
+	add_child(b)
+	for q in [-0.6, 0.0, 0.6]:
+		var c := p + d * half * q
+		block(c.x, c.y, 13)
+	return true
+
+## Город: кварталы хрущёвок по сетке улиц, между ними дворы с площадками, лавками, гаражами.
+func _make_city() -> void:
+	var d := m2(0.7071, 0.7071)
+	var s := d.orthogonal()
+	var us := [-248.0, -184.0, -104.0, -40.0, 40.0, 104.0, 184.0, 248.0]
+	for u: float in us:
+		for v: float in [-143.0, -84.0, -31.0, 31.0, 84.0, 143.0]:
+			_panel(city + d * u + s * v, d, rng.randi_range(4, 6), 11, rng.randf_range(0.0, 0.9) if rng.randf() < 0.6 else 0.12)
+	for u: float in [-216.0, -72.0, 72.0, 216.0]:
+		for v: float in [-57.0, 57.0]:
+			_yard(city + d * u + s * v, d)
+	for i in 9:
+		_shop(city + d * (-270.0 + i * 66.0) + s * (13.5 if i % 2 == 0 else -13.5), d if i % 2 == 0 else -d, i)
+	_street_stuff(d)
+	put_solid("ruin_wall", city.x + s.x * 160.0, city.y + s.y * 160.0, 0.4)
+
+## Городок: двух- и трёхэтажки у дороги, по краям частные дома.
+func _make_town() -> void:
+	var d := m2(0.90, -0.43).normalized()
+	var s := d.orthogonal()
+	for u: float in [-110.0, 0.0, 110.0]:
+		for v: float in [-31.0, 31.0]:
+			_panel(town + d * u + s * v, d, rng.randi_range(2, 3), 11, rng.randf_range(0.0, 0.7))
+	for u: float in [-82.0, -28.0, 28.0, 82.0]:
+		for v: float in [-80.0, 80.0]:
+			var p := town + d * u + s * v
+			if not on_road(p):
+				put_solid("house_old", p.x, p.y, -d.angle())
+	for i in 5:
+		_shop(town + d * (-130.0 + i * 62.0) + s * (12.0 if i % 2 == 0 else -12.0), d if i % 2 == 0 else -d, i + 3)
+	_yard(town + d * 137.0 + s * 31.0, d)
+
+## Двор: площадка, лавки, бельевая верёвка, гаражи, машины, деревья.
+func _yard(c: Vector2, d: Vector2) -> void:
+	var s := d.orthogonal()
+	var yaw := -d.angle()
+	var metal := Mats.flat(Color(0.55, 0.22, 0.14), 0.7)
+	var blue := Mats.flat(Color(0.18, 0.32, 0.48), 0.7)
+	var wood := Mats.world("brown_planks_03", 1.2)
+	var conc := Mats.world("concrete_wall_006", 2.0, Color(0.7, 0.68, 0.64))
+	var rust := Mats.world("corrugated_iron", 2.2, Color(0.50, 0.42, 0.36))
+	var o := on(c.x, c.y)
+	# песочница, качели, горка
+	for k in 4:
+		var q := Vector2.from_angle(k * PI * 0.5) * 1.6
+		_part(o + Vector3(q.x, 0.15, q.y), Vector3(3.3, 0.3, 0.12), wood, -q.angle() + PI * 0.5)
+	var w := c + d * 7.0
+	for e in [-1.6, 1.6]:
+		_part(on(w.x + s.x * e, w.y + s.y * e, 1.1), Vector3(0.1, 2.2, 0.1), blue)
+	_part(on(w.x, w.y, 2.2), Vector3(0.1, 0.1, 3.3), blue, yaw)
+	for e in [-0.7, 0.7]:
+		_part(on(w.x + s.x * e, w.y + s.y * e, 0.5), Vector3(0.5, 0.05, 0.25), wood, yaw)
+		_part(on(w.x + s.x * e, w.y + s.y * e, 1.35), Vector3(0.02, 1.7, 0.02), metal)
+	var g := c - d * 7.0
+	_part(on(g.x, g.y, 1.0), Vector3(3.2, 0.08, 0.6), metal, yaw, Vector3(0, 0, 0.55))
+	_part(on(g.x + d.x * 1.4, g.y + d.y * 1.4, 1.0), Vector3(0.6, 2.0, 0.6), blue, yaw)
+	# лавки
+	for k in 4:
+		var p := c + d * (-12.0 + k * 8.0) + s * 8.0
+		_part(on(p.x, p.y, 0.42), Vector3(1.7, 0.06, 0.4), wood, yaw)
+		_part(on(p.x + s.x * 0.2, p.y + s.y * 0.2, 0.72), Vector3(1.7, 0.4, 0.05), wood, yaw)
+		for e in [-0.7, 0.7]:
+			_part(on(p.x + d.x * e, p.y + d.y * e, 0.2), Vector3(0.1, 0.4, 0.38), conc, yaw)
+	# гаражи в ряд
+	for k in 5:
+		var p := c + d * (-30.0 + k * 3.6) - s * 4.0
+		_part(on(p.x, p.y, 1.1), Vector3(3.4, 2.3, 5.4), rust, yaw)
+	var gp := c + d * -22.8 - s * 4.0
+	solid(on(gp.x, gp.y, 1.1), Vector3(18.0, 2.3, 5.4), yaw)
+	for k in 3:
+		var p := c + d * (14.0 + k * 5.5) + s * 2.0
 		if is_free(p) and not on_road(p):
-			put_solid(["vaz", "lada", "covered_car", "vaz", "ruin_small", "bus"][i % 6], p.x, p.y, rng.randf() * TAU)
-	put_solid("ruin_wall", city.x - 110, city.y + 120, 0.4)
+			put_solid(["lada", "vaz", "covered_car"][k], p.x, p.y, yaw + PI * 0.5 + rng.randf_range(-0.1, 0.1))
+	for k in 7:
+		var p := c + d * rng.randf_range(-36, 36) + s * rng.randf_range(-13, 13)
+		if _tree_ok(p):
+			_tree(["birch_b", "birch_a", "birch_c"][k % 3], p)
+
+## Магазинчик: витрина, вывеска, козырёк.
+func _shop(p: Vector2, d: Vector2, k: int) -> void:
+	if not _block_ok(p, d, 5.0, 3.6) or not is_free(p):
+		return
+	var yaw := -d.angle()
+	var bs := Basis(Vector3.UP, yaw)
+	var y := low(p.x, p.y, 5.0, 3.5, yaw)
+	var o := Vector3(p.x, y, p.y)
+	var wall := Mats.world("grey_plaster_02", 2.4, [Color(0.9, 0.88, 0.8), Color(0.78, 0.84, 0.82), Color(0.88, 0.78, 0.66)][k % 3])
+	var sign_: Color = [Color(0.62, 0.12, 0.08), Color(0.08, 0.32, 0.20), Color(0.10, 0.22, 0.50), Color(0.72, 0.50, 0.08)][k % 4]
+	_part(o + Vector3(0, 0.6, 0), Vector3(10.0, 6.4, 7.0), wall, yaw)
+	_part(o + Vector3(0, 3.85, 0), Vector3(10.6, 0.25, 7.6), Mats.world("concrete_wall_006", 2.0, Color(0.55, 0.53, 0.5)), yaw)
+	_part(o + bs * Vector3(0, 3.15, 3.6), Vector3(8.6, 0.8, 0.16), Mats.flat(sign_, 0.6), yaw)
+	_part(o + bs * Vector3(-1.6, 1.45, 3.52), Vector3(5.2, 1.9, 0.06), Mats.flat(Color(0.05, 0.065, 0.075), 0.1), yaw)
+	for e in [-4.2, -1.6, 1.0]:
+		_part(o + bs * Vector3(e, 1.45, 3.56), Vector3(0.1, 2.0, 0.08), Mats.flat(Color(0.82, 0.81, 0.77)), yaw)
+	_part(o + bs * Vector3(2.9, 1.15, 3.54), Vector3(1.3, 2.2, 0.08), Mats.flat(Color(0.10, 0.09, 0.08)), yaw)
+	_part(o + bs * Vector3(0, 2.62, 4.1), Vector3(9.0, 0.08, 1.3), Mats.flat(sign_ * 0.7, 0.7), yaw, Vector3(0.16, 0, 0))
+	solid(o + Vector3(0, 1.9, 0), Vector3(10, 3.8, 7), yaw)
+	block(p.x, p.y, 7)
+
+## Фонари, бордюры с деревьями, остановки, урны вдоль улиц.
+func _street_stuff(_d: Vector2) -> void:
+	var post := Mats.flat(Color(0.28, 0.29, 0.28), 0.6)
+	var head := Mats.flat(Color(0.85, 0.82, 0.70), 0.5)
+	for st in streets:
+		var dir := (st[2] - st[0]).normalized()
+		var n := dir.orthogonal()
+		var l := st[0].distance_to(st[2])
+		var k := 0
+		var t := 14.0
+		while t < l - 8.0:
+			var e := 1.0 if k % 2 == 0 else -1.0
+			var p := st[0] + dir * t + n * e * 6.8
+			if not on_road(p) and is_free(p):
+				if k % 3 == 2:
+					_tree(["birch_a", "birch_c"][k % 2], p)
+				else:
+					_part(on(p.x, p.y, 3.6), Vector3(0.16, 7.2, 0.16), post)
+					_part(on(p.x - n.x * e * 0.8, p.y - n.y * e * 0.8, 7.2), Vector3(1.9, 0.1, 0.1), post, -n.angle())
+					_part(on(p.x - n.x * e * 1.6, p.y - n.y * e * 1.6, 7.12), Vector3(0.6, 0.12, 0.26), head, -n.angle())
+					solid(on(p.x, p.y, 3.6), Vector3(0.25, 7.2, 0.25))
+			k += 1
+			t += 17.0
 
 func _make_poles() -> void:
 	for r in roads:
@@ -914,7 +1069,7 @@ func _make_trees() -> void:
 	# рощи
 	for g in int(cfg["groves"]):
 		var c := Vector2(rng.randf_range(-850, 850), rng.randf_range(-850, 850))
-		if c.distance_to(center) < 300.0 or c.distance_to(city) < 300.0 or bases.any(func(bb: Vector3) -> bool: return c.distance_to(Vector2(bb.x, bb.z)) < 220.0) or c.distance_to(Vector2(home.x, home.z)) < 110.0:
+		if c.distance_to(town) < 200.0 or c.distance_to(center) < 300.0 or c.distance_to(city) < 330.0 or c.distance_to(town) < 200.0 or bases.any(func(bb: Vector3) -> bool: return c.distance_to(Vector2(bb.x, bb.z)) < 220.0) or c.distance_to(Vector2(home.x, home.z)) < 110.0:
 			continue
 		for i in 80:
 			var p := c + Vector2(rng.randfn(0, 48), rng.randfn(0, 48))
