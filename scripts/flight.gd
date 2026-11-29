@@ -57,8 +57,17 @@ func _ready() -> void:
 	cl.add_child(bg)
 	cl.add_child(_loading)
 	add_child(cl)
-	await get_tree().process_frame
-	await get_tree().process_frame
+	var list := ["kamaz", "house_old", "house_scan", "house_wood", "ruin_small", "ruin_wall", "wreck2", "vaz", "lada", "covered_car", "uaz",
+		"t80", "t72", "btr70", "btr80", "mtlb", "m777", "sandbags", "crate", "generator", "antenna", "barrier", "tyre", "chicken", "grass",
+		"birch_a", "birch_b", "birch_c", "pine_a", "birch_a_far", "birch_b_far", "birch_c_far", "pine_a_far", "shrub_a", "shrub_b",
+		"civ_f", "civ_w", "civ_m", "sol_ua", "sol_ru"]
+	for i in list.size():
+		_loading.text = "Развёртываем пульт…  %d%%" % int(i * 100.0 / list.size())
+		await get_tree().process_frame
+		Mats.mesh(list[i])
+	_loading.text = "Карта местности…"
+	for i in 3:
+		await get_tree().process_frame
 	_build()
 	cl.queue_free()
 	_ready_done = true

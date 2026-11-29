@@ -4,6 +4,7 @@ extends RefCounted
 
 static var _m := {}
 static var _mesh := {}
+static var _pack := {}
 
 static func tex(t: String, suffix: String) -> Texture2D:
 	var p := "res://assets/tex/%s_%s.jpg" % [t, suffix]
@@ -46,7 +47,10 @@ static func scene(n: String) -> Node3D:
 		return Node3D.new()
 	if Game.autotest != "":
 		printerr("LAP load ", n, " ", Time.get_ticks_msec())
-	var ps := load(p) as PackedScene
+	var ps: PackedScene = _pack.get(n)
+	if ps == null:
+		ps = load(p) as PackedScene
+		_pack[n] = ps
 	var r := ps.instantiate() as Node3D
 	if Game.autotest != "":
 		printerr("LAP done ", n, " ", Time.get_ticks_msec())

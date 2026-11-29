@@ -38,3 +38,7 @@ textures/vram_compression/import_etc2_astc=true
 lights_and_shadows/directional_shadow/size.mobile=2048
 anti_aliasing/quality/msaa_3d=1
 environment/defaults/default_clear_color=Color(0, 0, 0, 1)
+
+[threading]
+
+worker_pool/max_threads=16
