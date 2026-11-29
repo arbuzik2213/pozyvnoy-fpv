@@ -121,6 +121,51 @@ def place(o, yaw=0, size=None, axis=1, scale=None, ground=0.0):
     put(o, a)
 
 
+def bake(o, px=1024):
+    """Запечь повторяющиеся текстуры в одну развёртку."""
+    me = o.data
+    src = next((l.name for l in me.uv_layers if l.active_render), me.uv_layers[0].name)
+    me.uv_layers.new(name='bake')
+    me.uv_layers['bake'].active = True
+    me.uv_layers[src].active_render = True
+    pick(o)
+    bpy.ops.object.mode_set(mode='EDIT')
+    bpy.ops.mesh.select_all(action='SELECT')
+    bpy.ops.uv.smart_project(angle_limit=1.15, island_margin=.004)
+    bpy.ops.object.mode_set(mode='OBJECT')
+    im = bpy.data.images.new('baked', px, px)
+    for m in me.materials:
+        nt = m.node_tree
+        for n in nt.nodes:
+            if n.type == 'BSDF_PRINCIPLED':
+                n.inputs['Metallic'].default_value = 0
+                for l in list(n.inputs['Metallic'].links):
+                    nt.links.remove(l)
+        n = nt.nodes.new('ShaderNodeTexImage')
+        n.image = im
+        nt.nodes.active = n
+    s = bpy.context.scene
+    s.render.engine = 'CYCLES'
+    s.cycles.samples = 2
+    bpy.ops.object.bake(type='DIFFUSE', pass_filter={'COLOR'}, margin=4, use_clear=True)
+    im.pack()
+    for n in [l.name for l in me.uv_layers if l.name != 'bake']:
+        me.uv_layers.remove(me.uv_layers[n])
+    m = bpy.data.materials.new('baked')
+    m.use_nodes = True
+    t = m.node_tree.nodes.new('ShaderNodeTexImage')
+    t.image = im
+    b = m.node_tree.nodes['Principled BSDF']
+    b.inputs['Roughness'].default_value = .85
+    m.node_tree.links.new(t.outputs[0], b.inputs['Base Color'])
+    k = len(me.materials)
+    me.materials.clear()
+    me.materials.append(m)
+    for p in me.polygons:
+        p.material_index = 0
+    print('## bake', k, '-> 1')
+
+
 def atlas(o, px=1024):
     """Все материалы модели в одну текстуру: один вызов отрисовки вместо двадцати."""
     me = o.data
@@ -134,6 +179,20 @@ def atlas(o, px=1024):
     uv = np.empty(len(me.loops) * 2)
     uvl.data.foreach_get('uv', uv)
     uv = uv.reshape(-1, 2)
+    layers = {}
+    for l in me.uv_layers:
+        a = np.empty(len(me.loops) * 2)
+        l.data.foreach_get('uv', a)
+        layers[l.name] = a.reshape(-1, 2)
+    main = next((l.name for l in me.uv_layers if l.active_render), me.uv_layers[0].name)
+    uvn = {}
+    for k in used:
+        m = mats[k] if k < len(mats) else None
+        nm = main
+        for nd in (m.node_tree.nodes if m and m.use_nodes else []):
+            if nd.type == 'UVMAP' and nd.uv_map in layers:
+                nm = nd.uv_map
+        uvn[k] = nm
     pm = np.empty(len(me.polygons), dtype=np.int32)
     me.polygons.foreach_get('material_index', pm)
     ls = np.empty(len(me.polygons), dtype=np.int32)
@@ -144,6 +203,14 @@ def atlas(o, px=1024):
     for i in range(len(pm)):
         sl = slice(ls[i], ls[i] + lt[i])
         lm[sl] = pm[i]
+        src = layers[uvn[pm[i]]][sl]
+        if np.ptp(src) < 1e-9:
+            # у приклеенных частей (автомат) развёртка лежит в другом слое
+            for a in layers.values():
+                if np.ptp(a[sl]) > 1e-9:
+                    src = a[sl]
+                    break
+        uv[sl] = src
         uv[sl] -= np.floor(uv[sl].mean(0) + 1e-6)
     info = {}
     for k in used:
@@ -165,8 +232,7 @@ def atlas(o, px=1024):
             u = uv[lm == k]
             if len(u) and (u.min() < -.12 or u.max() > 1.12):
                 print('## atlas tiling', o.name, m.name, u.min(), u.max())
-                if u.min() < -1.2 or u.max() > 2.2:
-                    return
+                return bake(o, px)
                 uv[lm == k] = np.clip(u, 0, 1)
         if al < .6:
             col, img = (.015, .018, .022), None
@@ -197,9 +263,10 @@ def atlas(o, px=1024):
             c = [(12.92 * v if v <= .0031308 else 1.055 * v ** (1 / 2.4) - .055) for v in col]
             A[y * T:y * T + T, x * T:x * T + T, :3] = c
             uv[lm == k] = (np.array([x, y]) + .5) * T / px
-    uvl.data.foreach_set('uv', uv.reshape(-1))
-    for l in [l for l in me.uv_layers if l.name != uvl.name]:
-        me.uv_layers.remove(l)
+    keep = uvl.name
+    for n_ in [l.name for l in me.uv_layers if l.name != keep]:
+        me.uv_layers.remove(me.uv_layers[n_])
+    me.uv_layers[keep].data.foreach_set('uv', uv.reshape(-1))
     im = bpy.data.images.new('atlas', px, px, alpha=True)
     im.pixels[:] = A.reshape(-1)
     im.pack()
