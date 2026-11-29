@@ -1,0 +1,187 @@
+class_name Vehicle
+extends CharacterBody3D
+## Техника: едет по маршруту, маневрирует от дрона, отстреливается, горит. Мирные машины тормозят и уезжают.
+
+const KINDS := {
+	"t90": {"name": "Т-90", "hp": 2.6, "speed": 7.0, "mil": true, "gun": false, "xp": 120},
+	"t72": {"name": "Т-72", "hp": 2.2, "speed": 6.5, "mil": true, "gun": false, "xp": 110},
+	"mtlb": {"name": "МТ-ЛБ", "hp": 1.2, "speed": 9.0, "mil": true, "gun": true, "xp": 70},
+	"btr80": {"name": "БТР-80", "hp": 1.1, "speed": 11.0, "mil": true, "gun": true, "xp": 80},
+	"btr82": {"name": "БТР-82", "hp": 1.2, "speed": 11.0, "mil": true, "gun": true, "xp": 85},
+	"m109": {"name": "САУ", "hp": 1.5, "speed": 6.0, "mil": true, "gun": false, "xp": 130},
+	"m777": {"name": "Гаубица", "hp": 0.8, "speed": 0.0, "mil": true, "gun": false, "xp": 100},
+	"uaz": {"name": "УАЗ", "hp": 0.5, "speed": 13.0, "mil": true, "gun": true, "xp": 40},
+	"kamaz": {"name": "КамАЗ", "hp": 0.6, "speed": 11.0, "mil": true, "gun": false, "xp": 50},
+	"rab": {"name": "РЭБ", "hp": 0.6, "speed": 0.0, "mil": true, "gun": false, "xp": 140},
+	"vaz": {"name": "Жигули", "hp": 0.3, "speed": 11.0, "mil": false, "gun": false, "xp": 0},
+	"lada": {"name": "Жигули", "hp": 0.3, "speed": 13.0, "mil": false, "gun": false, "xp": 0},
+	"kamaz_civ": {"name": "Грузовик", "hp": 0.6, "speed": 9.0, "mil": false, "gun": false, "xp": 0},
+	"uaz_civ": {"name": "УАЗ", "hp": 0.5, "speed": 10.0, "mil": false, "gun": false, "xp": 0},
+}
+
+var kind := "kamaz"
+var info: Dictionary
+var hp := 1.0
+var dead := false
+var marked := false
+var world: World
+var flight: Node
+var path := PackedVector2Array()
+var lane := 0.0
+var _i := 0
+var _dir := 1
+var _v := 0.0
+var _seen := 0.0
+var _cool := 0.0
+var _burst := 0
+var _t := 0.0
+var _size := Vector3(3, 2, 6)
+var _model: Node3D
+var _think := 0.0
+var _vis := false
+
+func setup(w: World, f: Node, k: String, p: PackedVector2Array, start: int, dir := 1) -> void:
+	world = w
+	flight = f
+	kind = k
+	info = KINDS[k]
+	hp = info["hp"]
+	path = p
+	_i = start
+	_dir = dir
+
+func _ready() -> void:
+	add_to_group("hit")
+	add_to_group("vehicle")
+	collision_layer = 4
+	collision_mask = 0
+	var mn := "antenna_truck" if kind == "rab" else kind.trim_suffix("_civ")
+	if mn == "antenna_truck":
+		mn = "mtlb"
+	_model = Mats.scene(mn)
+	add_child(_model)
+	var a := AABB()
+	var first := true
+	for mi: MeshInstance3D in _model.find_children("*", "MeshInstance3D", true, false):
+		var b := mi.get_aabb()
+		a = b if first else a.merge(b)
+		first = false
+		mi.visibility_range_end = 900.0
+		if kind.ends_with("_civ"):
+			_tint(mi, Color(0.75, 0.8, 0.9))
+	if not first:
+		_size = a.size
+	if kind == "rab":
+		var ant := Mats.scene("antenna")
+		ant.position = Vector3(0, _size.y * 0.85, 0.6)
+		add_child(ant)
+	var c := CollisionShape3D.new()
+	var s := BoxShape3D.new()
+	s.size = _size * Vector3(0.92, 0.9, 0.92)
+	c.shape = s
+	c.position.y = _size.y * 0.48
+	add_child(c)
+	if path.size() > 1 and _i < path.size():
+		position = world.on(path[_i].x, path[_i].y)
+	_settle(1.0)
+
+func _tint(mi: MeshInstance3D, c: Color) -> void:
+	for i in mi.mesh.get_surface_count():
+		var m := mi.mesh.surface_get_material(i)
+		if m is StandardMaterial3D:
+			var n := m.duplicate() as StandardMaterial3D
+			n.albedo_color *= c
+			mi.set_surface_override_material(i, n)
+
+func _settle(k: float) -> void:
+	position.y = world.h(position.x, position.z)
+	var n := world.normal(position.x, position.z)
+	var f := -Basis(Vector3.UP, rotation.y).z
+	var r := f.cross(n).normalized()
+	_model.global_basis = _model.global_basis.slerp(Basis(r, n, r.cross(n).normalized()).orthonormalized(), k)
+
+func _physics_process(dt: float) -> void:
+	if dead:
+		return
+	_t += dt
+	_cool -= dt
+	_think -= dt
+	var d: Drone = flight.drone
+	var near := d != null and d.alive and d.armed
+	var dist := global_position.distance_to(d.global_position) if near else 9999.0
+	if _think <= 0.0:
+		_think = 0.25
+		_vis = false
+		if near and dist < 280.0:
+			var q := PhysicsRayQueryParameters3D.create(global_position + Vector3(0, _size.y + 0.6, 0), d.global_position, 1)
+			_vis = get_world_3d().direct_space_state.intersect_ray(q).is_empty()
+		_seen = clampf(_seen + (0.12 * flight.visibility if _vis and dist < 200.0 else -0.04), 0.0, 1.4)
+		if _seen > 0.8 and bool(info["mil"]):
+			get_tree().call_group("soldier", "radio", global_position)
+	_drive(dt, _seen > 0.8, dist)
+	if bool(info["gun"]) and _seen > 0.8 and _vis and dist < 260.0 and _cool <= 0.0:
+		if _burst <= 0:
+			_burst = 7
+			_cool = randf_range(0.7, 1.6)
+		else:
+			_burst -= 1
+			_cool = 0.085
+			flight.enemy_shot(global_position + Vector3(0, _size.y + 0.3, 0), 850.0, 0.0125, 0.4)
+
+func _drive(dt: float, scared: bool, dist: float) -> void:
+	if path.size() < 2 or float(info["speed"]) <= 0.0:
+		return
+	var want := float(info["speed"]) * (0.75 if not scared else 1.35)
+	if not bool(info["mil"]) and dist < 40.0 and scared:
+		want = float(info["speed"]) * 1.5
+	var next := _i + _dir
+	if next < 0 or next >= path.size():
+		_dir = -_dir
+		next = _i + _dir
+	var seg := (path[next] - path[_i]).normalized()
+	var side := seg.orthogonal() * (-2.0 + lane)
+	# под дроном военные виляют
+	if scared and bool(info["mil"]):
+		side += seg.orthogonal() * sin(_t * 1.9) * 3.2
+	var tgt := path[next] + side
+	var p := Vector2(position.x, position.z)
+	if p.distance_to(path[next]) < 7.0:
+		_i = next
+	# не въезжать в машину впереди
+	var f := -global_transform.basis.z
+	for o in get_tree().get_nodes_in_group("vehicle"):
+		if o != self:
+			var to: Vector3 = o.global_position - global_position
+			if to.length() < _size.z + 7.0 and f.dot(to.normalized()) > 0.85:
+				want = minf(want, float(o._v) * 0.9 if not o.dead else 0.0)
+				if o.dead and to.length() < 13.0:
+					tgt += seg.orthogonal() * 5.0
+					want = 3.0
+	var dir := (tgt - p).normalized()
+	var da := angle_difference(rotation.y, atan2(-dir.x, -dir.y))
+	_v = move_toward(_v, want * clampf(1.0 - absf(da) * 0.7, 0.25, 1.0), dt * (2.6 if want > _v else 6.0))
+	rotation.y += clampf(da, -dt * 0.95, dt * 0.95) * clampf(_v / 3.0, 0.0, 1.0)
+	position += -Basis(Vector3.UP, rotation.y).z * _v * dt
+	_settle(clampf(dt * 5.0, 0, 1))
+	if _v > 4.0 and fmod(_t, 0.12) < dt:
+		flight.fx.dust(global_position - f * _size.z * 0.5)
+
+func hurt(v: float) -> void:
+	if dead:
+		return
+	hp -= v
+	_seen = 1.4
+	if hp <= 0.0:
+		dead = true
+		_v = 0.0
+		for mi: MeshInstance3D in _model.find_children("*", "MeshInstance3D", true, false):
+			for i in mi.mesh.get_surface_count():
+				var m := mi.mesh.surface_get_material(i)
+				if m is StandardMaterial3D:
+					var n := m.duplicate() as StandardMaterial3D
+					n.albedo_color = Color(0.09, 0.08, 0.075)
+					n.roughness = 1.0
+					n.metallic = 0.0
+					mi.set_surface_override_material(i, n)
+		flight.fx.burn(self, _size)
+		flight.on_kill(self)

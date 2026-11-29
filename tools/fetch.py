@@ -9,7 +9,9 @@ def g(u,p):
     else: print('FAIL',u,err);return
     open(p,'wb').write(d)
 S=json.load(open('tools/sources.json'));J=[('https://huggingface.co/datasets/allenai/objaverse/resolve/main/'+v['path'],f'raw/{k}.glb') for k,v in S.items()]
-J.append(('https://raw.githubusercontent.com/clintcan/3d-fighter/HEAD/assets/animations/UAL1_Standard.glb','raw/ual.glb'))
+[os.remove(p) for p in ['raw/ual.glb'] if os.path.exists(p) and os.path.getsize(p)<9999]
+[os.remove(f'raw/{k}.glb') for k in ['mtlb'] if os.path.exists('raw/mtlb.glb') and not os.path.exists('raw/t80.glb')]
+J.append(('https://media.githubusercontent.com/media/clintcan/3d-fighter/HEAD/assets/animations/UAL1_Standard.glb','raw/ual.glb'))
 def api(a):
     p=f'raw/ph/{a}.json';g('https://api.polyhaven.com/files/'+a,p);return json.load(open(p)) if os.path.exists(p) else {}
 for m in 'tree_small_02 island_tree_02 pine_tree_01 fir_tree_01 shrub_01 shrub_03 grass_medium_01 grass_medium_02 dandelion_01 portable_generator modular_electricity_poles concrete_road_barrier metal_jerrycan_green wooden_military_crate covered_car old_tyre dead_tree_trunk_02 rock_moss_set_01 classic_laptop vintage_radio_transceiver steel_frame_shelves_01 caged_hanging_light plastic_thermos'.split():

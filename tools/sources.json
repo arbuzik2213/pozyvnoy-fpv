@@ -1,11 +1,4 @@
 {
- "t90": {
-  "path": "glbs/000-014/8f577602505248f79e2b8a95f24b33fb.glb",
-  "uid": "8f577602505248f79e2b8a95f24b33fb",
-  "name": "T90",
-  "user": "Ring1",
-  "lic": "by"
- },
  "t72": {
   "path": "glbs/000-069/08c04de92fba4327a96c8c7861195ec2.glb",
   "uid": "08c04de92fba4327a96c8c7861195ec2",
@@ -13,39 +6,11 @@
   "user": "ActionScripter",
   "lic": "by"
  },
- "wreck": {
-  "path": "glbs/000-021/de7314b7a10b442a8911d6e37c131c86.glb",
-  "uid": "de7314b7a10b442a8911d6e37c131c86",
-  "name": "Destroyed T-90M during the Ukrainian-Russian war",
-  "user": "evt22",
-  "lic": "by"
- },
  "btr80": {
   "path": "glbs/000-050/dfd734a9ae4343fc8f572b11fe09ead3.glb",
   "uid": "dfd734a9ae4343fc8f572b11fe09ead3",
   "name": "BTR-80 RKHM",
   "user": "perceval-66",
-  "lic": "by"
- },
- "mtlb": {
-  "path": "glbs/000-144/369d8a7eb1ed4daeaa52843ba7563beb.glb",
-  "uid": "369d8a7eb1ed4daeaa52843ba7563beb",
-  "name": "MTLB",
-  "user": "citizensnip",
-  "lic": "by"
- },
- "m109": {
-  "path": "glbs/000-052/3a3fe13e103a490f989e2192b1998d06.glb",
-  "uid": "3a3fe13e103a490f989e2192b1998d06",
-  "name": "Howitzer Artillery Tank",
-  "user": "lauwersmathias",
-  "lic": "by"
- },
- "btr82": {
-  "path": "glbs/000-157/c6be53b6203042bca827ae3d934a057f.glb",
-  "uid": "c6be53b6203042bca827ae3d934a057f",
-  "name": "BTR82",
-  "user": "xuzhengya1995",
   "lic": "by"
  },
  "kamaz": {
@@ -132,20 +97,6 @@
   "user": "Linker_34",
   "lic": "by"
  },
- "khrush": {
-  "path": "glbs/000-010/4c759da8b8914ec4924f68ee9cc3cbd5.glb",
-  "uid": "4c759da8b8914ec4924f68ee9cc3cbd5",
-  "name": "Khrushchevka",
-  "user": "quizzes",
-  "lic": "by"
- },
- "block9": {
-  "path": "glbs/000-005/1aa481727ca54c59834a4f311b43e0cd.glb",
-  "uid": "1aa481727ca54c59834a4f311b43e0cd",
-  "name": "Abandoned building",
-  "user": "EmilioPa",
-  "lic": "by"
- },
  "ruin_wall": {
   "path": "glbs/000-008/188b8f7be09f457ca4a8c7b21da33c49.glb",
   "uid": "188b8f7be09f457ca4a8c7b21da33c49",
@@ -209,13 +160,6 @@
   "user": "GreenG",
   "lic": "by"
  },
- "s9": {
-  "path": "glbs/000-128/cf3ed83c1b87486d90435f54c074e16e.glb",
-  "uid": "cf3ed83c1b87486d90435f54c074e16e",
-  "name": "S9 Mini Drone",
-  "user": "VapTor",
-  "lic": "by"
- },
  "birch": {
   "path": "glbs/000-016/de6263e5400b4a52a795decf84f06575.glb",
   "uid": "de6263e5400b4a52a795decf84f06575",
@@ -235,6 +179,27 @@
   "uid": "7d1a676398b04bc3a32bca7c3f26f970",
   "name": "ukraine war destroyed 2S3 Akatsiya cannon",
   "user": "looppy",
+  "lic": "by"
+ },
+ "t80": {
+  "path": "glbs/000-010/9dc882be9eeb4422a7a26d1c3b5f3555.glb",
+  "uid": "9dc882be9eeb4422a7a26d1c3b5f3555",
+  "name": "T80-UD",
+  "user": "THNMOOB",
+  "lic": "by"
+ },
+ "btr70": {
+  "path": "glbs/000-049/1e63355f527748309cafcc85db85c3bf.glb",
+  "uid": "1e63355f527748309cafcc85db85c3bf",
+  "name": "BTR-70",
+  "user": "smuboland",
+  "lic": "by"
+ },
+ "mtlb": {
+  "path": "glbs/000-134/d38c5f52c10d420094e8e8b49a7e3d05.glb",
+  "uid": "d38c5f52c10d420094e8e8b49a7e3d05",
+  "name": "Mtlb",
+  "user": "sacher",
   "lic": "by"
  }
 }
