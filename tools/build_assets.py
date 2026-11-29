@@ -286,7 +286,10 @@ def sandbags():
 
 def antenna():
     load('antenna')
-    o = join([m for m in meshes() if '88' in m.name])
+    for m in meshes():
+        if '88' not in m.name:
+            bpy.data.objects.remove(m)
+    o = join()
     decimate(o, 1800)
     place(o, 0, size=4.2, axis=2)
     export('antenna', o, 256)
@@ -345,7 +348,10 @@ def far(n, o):
 
 def tree(n, src, names, height, n_tri=4200):
     load(src)
-    o = join([m for m in meshes() if any(m.name.startswith(x) for x in names)])
+    for m in meshes():
+        if not any(m.name.startswith(x) for x in names):
+            bpy.data.objects.remove(m)
+    o = join()
     decimate(o, n_tri)
     place(o, 0, size=height, axis=2)
     # крона с нормалями от центра выглядит объёмной
@@ -397,7 +403,7 @@ def leafy(n, src, pref, height, leaves, grow, wood):
             bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.index not in ks], context='VERTS')
             bm.to_mesh(p.data)
             bm.free()
-            decimate(p, 5200)
+            decimate(p, 3400)
         else:
             decimate(p, wood)
     o = join(parts)
@@ -710,7 +716,7 @@ JOBS = [
     ('birch_c', lambda: tree('birch_c', 'birch', ('birch-2',), 15)),
     ('pine_a', lambda: tree('pine_a', 'pines', ('Cylinder.001',), 15)),
     ('pine_b', lambda: tree('pine_b', 'pines', ('Cylinder.007',), 13)),
-    ('tree_a', lambda: leafy('tree_a', 'tree_small_02', None, 9, 2600, 3.0, 1800)),
+    ('tree_a', lambda: leafy('tree_a', 'tree_small_02', None, 9, 1300, 3.8, 900)),
     ('shrub_a', lambda: shrub('shrub_a', 'shrub_01', 1.3, 900)),
     ('shrub_b', lambda: shrub('shrub_b', 'shrub_03', 1.0, 900)),
     ('sol_ua', lambda: person('sol_ua', 'sol_ua', 1.82, True, gun=True)),
