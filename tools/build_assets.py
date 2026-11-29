@@ -79,6 +79,7 @@ def decimate(o, n):
     if t > n:
         if t > n * 2 and not o.vertex_groups:
             weld(o)
+            t = max(tris(o), n)
         pick(o)
         m = o.modifiers.new('d', 'DECIMATE')
         m.ratio = n / t
@@ -708,7 +709,7 @@ def person(n, src, H, rigged, flip=False, gun=False, n_tri=7000):
 
 JOBS = [
     ('t72', t72), ('kamaz', kamaz), ('uaz', uaz), ('sandbags', sandbags), ('antenna', antenna), ('grass', grass),
-    ('t80', lambda: simple('t80', 't80', 0, 9.6, n_tri=17000, camo=GREEN)),
+    ('t80', lambda: simple('t80', 't80', 0, 9.6, n_tri=16000, camo=GREEN)),
     ('btr70', lambda: simple('btr70', 'btr70', 90, 7.5, n_tri=13000, camo=GREEN)),
     ('mtlb', lambda: simple('mtlb', 'mtlb', -90, 6.4, n_tri=13000, camo=SAND)),
     ('btr80', lambda: simple('btr80', 'btr80', 180, 7.6, n_tri=13000, px=256)),
