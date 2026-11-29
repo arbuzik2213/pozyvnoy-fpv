@@ -1,0 +1,14 @@
+name: Release
+on:
+  workflow_dispatch:
+    inputs: {run: {description: "номер сборки"}, ver: {description: "версия"}}
+permissions: {contents: write, actions: read}
+jobs:
+  r:
+    runs-on: ubuntu-24.04
+    env: {GH_TOKEN: "${{ github.token }}", RUN: "${{ inputs.run }}", VER: "${{ inputs.ver }}"}
+    steps:
+      - run: |
+          gh run download "$RUN" -R "$GITHUB_REPOSITORY" -n apk -D .
+          mv pozyvnoy.apk "slepaya-zona-$VER.apk"
+          gh release create "v$VER" "slepaya-zona-$VER.apk" -R "$GITHUB_REPOSITORY" -t "Слепая зона $VER" -n "APK для Android (arm64)"
