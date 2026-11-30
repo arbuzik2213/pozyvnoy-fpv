@@ -180,13 +180,15 @@ func _environment() -> void:
 	e.sky = sky
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	e.ambient_light_energy = 0.75
-	e.tonemap_mode = Environment.TONE_MAPPER_ACES
-	e.tonemap_exposure = 0.92
-	e.tonemap_white = 5.0
+	e.ambient_light_sky_contribution = 0.62
+	e.ambient_light_color = Color(0.62, 0.64, 0.66)
+	e.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	e.tonemap_exposure = 1.0
+	e.tonemap_white = 1.5
 	if Game.quality > 0:
 		e.adjustment_enabled = true
-		e.adjustment_contrast = 1.06
-		e.adjustment_saturation = 1.12
+		e.adjustment_contrast = 1.04
+		e.adjustment_saturation = 1.08
 	if Game.quality > 1:
 		e.glow_enabled = true
 		e.glow_intensity = 0.35
@@ -443,7 +445,7 @@ func _make_hud() -> void:
 	_goal = Ui.label("", 19, Ui.INK)
 	_goal.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
 	_goal.add_theme_constant_override("outline_size", 5)
-	_goal.position = Vector2(16, 290)
+	_goal.position = Vector2(16, 340)
 	_hud.add_child(_goal)
 	_task = Ui.label("", 18, Color(1.0, 0.86, 0.55))
 	_task.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
@@ -1759,6 +1761,17 @@ func _test_new() -> void:
 	for v in vehicles:
 		if v.route >= 0 and not v.dead:
 			turned += 1
+	var g_: Person = null
+	for p in persons:
+		if p.model == "old_f" and p.state in [Person.IDLE, Person.WALK] and p._seek_house():
+			g_ = p
+			break
+	if g_:
+		var t_ := 0
+		while t_ < 600 and g_.state != Person.HIDE:
+			g_.tick(0.1, 60.0)
+			t_ += 1
+		printerr("PHYS granny hides ", g_.state == Person.HIDE, " after ", t_ * 0.1, " s, inside ", g_._inside)
 	printerr("PHYS routes ", world.routes.size(), " junctions ", world.junc.size(), " cars on routes ", turned)
 	drone.armed = true
 	drone.global_position = world.on(world.city.x, world.city.y, 45.0)
@@ -1989,7 +2002,7 @@ func _autotest() -> void:
 		drone.freeze = true
 		drone.global_position = assault.place + Vector3(0, 90, 0)
 		_look(assault.place + Vector3(38, 20, 38), assault.place)
-		for q in 420:
+		for q in 900:
 			for pl in [assault.own, assault.foe]:
 				for pp: Person in pl:
 					pp.tick(0.15, 60.0)
@@ -1997,7 +2010,7 @@ func _autotest() -> void:
 				assault.step(0.15)
 			if q == 120:
 				await _snap(id + "_assault")
-		printerr("PHYS assault 63s hold ", snappedf(assault.hold, 0.01), " active ", assault.active, " wins ", assault.wins, " | ", assault.line())
+		printerr("PHYS assault 135s hold ", snappedf(assault.hold, 0.01), " active ", assault.active, " wins ", assault.wins, " | ", assault.line())
 		var hp_: Person = null
 		for pp in persons:
 			if pp.role == "civil" and pp.state != Person.DEAD and pp.model == "old_f":

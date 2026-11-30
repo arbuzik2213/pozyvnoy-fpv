@@ -31,6 +31,17 @@ static func world(t: String, meters: float, tint := Color.WHITE) -> StandardMate
 	_m[k] = m
 	return m
 
+## Штукатурка и бетон внутри домов: чуть светится сама, иначе в комнатах без ламп чёрная дыра.
+static func inner(c: Color) -> StandardMaterial3D:
+	var k := "i%s" % c
+	if not _m.has(k):
+		var m := (world("grey_plaster_02", 2.8, c) as StandardMaterial3D).duplicate() as StandardMaterial3D
+		m.emission_enabled = true
+		m.emission = c * 0.5
+		m.emission_energy_multiplier = 0.12
+		_m[k] = m
+	return _m[k]
+
 static func flat(c: Color, rough := 0.9) -> StandardMaterial3D:
 	var k := "f%s%s" % [c, rough]
 	if not _m.has(k):

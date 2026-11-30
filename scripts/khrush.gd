@@ -205,7 +205,7 @@ func _quad(k: String, x: float, y: float, z: float, w: float, hh: float, side: f
 	_tri(_v[k], p - r + u, p + r + u, p + r - u, p - r - u, Vector3(0, 0, side), 1.0, 1.0)
 
 func _commit() -> void:
-	var tint: Color = [Color(0.80, 0.79, 0.75), Color(0.66, 0.67, 0.67), Color(0.84, 0.79, 0.68), Color(0.66, 0.72, 0.76), Color(0.78, 0.70, 0.64)][_rng.randi() % 5]
+	var tint: Color = [Color(1.0, 0.98, 0.93), Color(0.88, 0.89, 0.88), Color(1.0, 0.93, 0.78), Color(0.82, 0.90, 0.96), Color(1.0, 0.88, 0.79)][_rng.randi() % 5]
 	var glass := StandardMaterial3D.new()
 	glass.albedo_color = Color(0.05, 0.06, 0.07)
 	glass.roughness = 0.08
@@ -216,8 +216,8 @@ func _commit() -> void:
 	soot.albedo_color = Color(0.02, 0.018, 0.015, 0.85)
 	soot.roughness = 1.0
 	var mats := {"wall": Mats.world("grey_plaster_02", 3.2, tint), "seam": Mats.flat(Color(0.42, 0.41, 0.38)), "glass": glass,
-		"dark": Mats.flat(Color(0.015, 0.014, 0.013)), "inside": Mats.world("damaged_plaster", 2.6, Color(0.62, 0.58, 0.5)),
-		"slab": Mats.world("concrete_wall_006", 2.8, Color(0.52, 0.52, 0.51)), "soot": soot, "brick": Mats.world("brick_wall_006", 1.8), "wood": Mats.world("brown_planks_03", 1.6)}
+		"dark": Mats.flat(Color(0.015, 0.014, 0.013)), "inside": Mats.inner(Color(0.95, 0.91, 0.82)),
+		"slab": Mats.inner(Color(0.78, 0.77, 0.75)), "soot": soot, "brick": Mats.world("brick_wall_006", 1.8), "wood": Mats.world("brown_planks_03", 1.6)}
 	var mesh := ArrayMesh.new()
 	for k in _v:
 		var st: SurfaceTool = _v[k]

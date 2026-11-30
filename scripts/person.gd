@@ -30,6 +30,7 @@ var helping := false
 var _inside := false
 var _out := Vector3.ZERO
 var _ord_t := 0.0
+var _det := 0.0           # обходит препятствие
 var _look := 0.0
 var _shelter := Vector3.INF
 var _hid := 0.0
@@ -114,6 +115,7 @@ func tick(dt: float, dist: float) -> void:
 		_hidden(dt, dist)
 		return
 	_ord_t = maxf(_ord_t - dt, 0.0)
+	_det = maxf(_det - dt, 0.0)
 	var vis := dist < 170.0
 	if vis != near:
 		near = vis
@@ -172,8 +174,7 @@ func _decide() -> void:
 	var dist := global_position.distance_to(d.global_position) if near else 999.0
 	if role == "civil":
 		if _shelter != Vector3.INF:
-			if flat_dist(_shelter) < 8.5:
-				_enter()
+			_to_house()
 			return
 		if near and dist < 45.0 and seen > 0.4:
 			if not _seek_house():
@@ -189,11 +190,7 @@ func _decide() -> void:
 	if seen >= 0.9 and near and dist < 90.0 and state != FLEE and _shelter == Vector3.INF and _rng.randf() < 0.22 - skill * 0.12:
 		_seek_house()
 	if _shelter != Vector3.INF:
-		if flat_dist(_shelter) < 8.5:
-			_enter()
-		else:
-			goal = _shelter
-			state = FLEE
+		_to_house()
 		return
 	if seen >= 0.9 and near:
 		# передать своим по рации
@@ -320,7 +317,7 @@ func _fire_at(p: Person) -> void:
 	_burst -= 1
 	_cool = 0.11
 	flight.ground_shot(global_position + Vector3(0, 1.4, 0), p.global_position + Vector3(_rng.randfn(0, 0.7), _rng.randf_range(0.4, 1.7), _rng.randfn(0, 0.7)))
-	if _rng.randf() < 0.05 * (0.5 + skill) * (1.0 - to.length() / 130.0):
+	if _rng.randf() < (0.075 if mine else 0.05) * (0.5 + skill) * (1.0 - to.length() / 130.0):
 		p.hp -= 1
 		if p.hp <= 0:
 			p.die()
@@ -333,6 +330,22 @@ func bail(away: Vector3) -> void:
 	home_pos = goal
 	_vel = 3.0
 
+## Бегом к укрытию. Обход препятствия не сбивается; не добежал за полминуты — выбирает заново.
+func _to_house() -> void:
+	_run_t += 0.26
+	if flat_dist(_shelter) < 9.5:
+		_run_t = 0.0
+		_enter()
+	elif _run_t > 45.0:
+		_run_t = 0.0
+		_shelter = Vector3.INF
+		state = IDLE
+	else:
+		state = FLEE
+		if _det <= 0.0:
+			goal = _shelter
+
+var _run_t := 0.0
 ## Приказ от нейросети или местных правил.
 func order(a: String) -> void:
 	if boarding != null or helping or state == HIDE or state == DEAD:
@@ -519,6 +532,7 @@ func _move(dt: float) -> void:
 			global_position += f * _vel * dt
 		else:
 			goal = global_position + f.rotated(Vector3.UP, 1.4 if _rng.randf() < 0.5 else -1.4) * 6.0
+			_det = 1.8
 		global_position.y = world.h(global_position.x, global_position.z)
 	if state == SHOOT and _vel < 0.4:
 		_play("Aim")

@@ -1046,7 +1046,7 @@ func _shop(p: Vector2, d: Vector2, k: int) -> void:
 	var wall := Mats.world("grey_plaster_02", 2.4, [Color(0.9, 0.88, 0.8), Color(0.78, 0.84, 0.82), Color(0.88, 0.78, 0.66)][k % 3])
 	var sign_: Color = [Color(0.62, 0.12, 0.08), Color(0.08, 0.32, 0.20), Color(0.10, 0.22, 0.50), Color(0.72, 0.50, 0.08)][k % 4]
 	_part(o + Vector3(0, 0.6, 0), Vector3(10.0, 6.4, 7.0), wall, yaw)
-	_part(o + Vector3(0, 3.85, 0), Vector3(10.6, 0.25, 7.6), Mats.world("concrete_wall_006", 2.4, Color(0.52, 0.52, 0.51)), yaw)
+	_part(o + Vector3(0, 3.85, 0), Vector3(10.6, 0.25, 7.6), Mats.world("grey_plaster_02", 2.4, Color(0.66, 0.66, 0.65)), yaw)
 	_part(o + bs * Vector3(0, 3.15, 3.6), Vector3(8.6, 0.8, 0.16), Mats.flat(sign_, 0.6), yaw)
 	_part(o + bs * Vector3(-1.6, 1.45, 3.52), Vector3(5.2, 1.9, 0.06), Mats.flat(Color(0.05, 0.065, 0.075), 0.1), yaw)
 	for e in [-4.2, -1.6, 1.0]:
@@ -1067,7 +1067,7 @@ func _street_stuff(_d: Vector2) -> void:
 		var n := dir.orthogonal()
 		var l := st[0].distance_to(st[2])
 		# тротуары с бордюром, разорваны на перекрёстках
-		var slab := Mats.world("concrete_wall_006", 2.0, Color(0.56, 0.56, 0.55))
+		var slab := Mats.world("grey_plaster_02", 2.0, Color(0.74, 0.74, 0.73))
 		var curb := Mats.flat(Color(0.48, 0.47, 0.44))
 		var tt := 4.0
 		while tt < l - 4.0:

@@ -46,6 +46,17 @@ void fragment() {
 	float fur = sin((p.x * 0.8 + p.y * 0.6) * 5.2 + n2 * 1.5);
 	float far = smoothstep(90.0, 12.0, length(VERTEX));
 	s *= (0.56 + 0.13 * fur * far) * (0.88 + 0.22 * n2);
+	// у каждого поля своя культура: зелень, спелая пшеница, стерня, чёрный пар
+	vec2 fq = p - vec2(40.0, -20.0);
+	fq = vec2(fq.x * 0.97590 + fq.y * 0.21823, -fq.x * 0.21823 + fq.y * 0.97590);
+	vec2 fc = round(fq / vec2(250.0, 230.0));
+	vec2 fl = abs(fq - fc * vec2(250.0, 230.0));
+	float in_f = (1.0 - smoothstep(107.0, 112.0, fl.x + (n2 - 0.5) * 5.0)) * (1.0 - smoothstep(97.0, 102.0, fl.y + (n2 - 0.5) * 5.0)) * (1.0 - smoothstep(0.1, 0.22, m.g));
+	float fh = hash(fc + 17.0);
+	float row = sin((fh > 0.5 ? fq.x : fq.y) * 2.6) * smoothstep(140.0, 25.0, far_d);
+	vec3 crop = fh < 0.34 ? vec3(0.62, 0.84, 0.50) : fh < 0.62 ? vec3(1.30, 1.06, 0.56) : fh < 0.8 ? vec3(0.96, 0.98, 0.76) : vec3(0.82, 1.0, 0.70);
+	g *= mix(vec3(1.0), crop * (1.0 + 0.08 * row), in_f);
+	s *= mix(0.82, 1.22, hash(fc + 5.0));
 	vec3 col = mix(g, s, bm);
 	col = mix(col, d * 0.85, gm);
 	if (rm > 0.01) { col = mix(col, textureGrad(road_a, p * 0.2, gx * 0.2, gy * 0.2).rgb * (0.85 + 0.2 * n2), rm); }

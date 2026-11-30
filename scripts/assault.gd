@@ -131,9 +131,9 @@ func step(dt: float) -> void:
 	var near_own := 0
 	var near_foe := 0
 	for p in own:
-		near_own += int(is_instance_valid(p) and p.state != Person.DEAD and p.global_position.distance_to(place) < 30.0)
+		near_own += int(is_instance_valid(p) and p.state != Person.DEAD and p.global_position.distance_to(place) < 40.0)
 	for p in foe:
-		near_foe += int(is_instance_valid(p) and p.state != Person.DEAD and p.state != Person.HIDE and p.global_position.distance_to(place) < 34.0)
+		near_foe += int(is_instance_valid(p) and p.state != Person.DEAD and p.state != Person.HIDE and p.global_position.distance_to(place) < 30.0)
 	if near_own > near_foe:
 		hold = minf(hold + dt * 0.035 * (near_own - near_foe), 1.0)
 	elif near_foe > near_own:
