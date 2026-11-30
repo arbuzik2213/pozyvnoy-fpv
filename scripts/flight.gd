@@ -1487,7 +1487,8 @@ func _ally() -> void:
 	ally_hit += 1
 	score -= 200
 	_say("Гнездо: ты что творишь, это свои!", ["ally"])
-	if ally_hit > 1:
+	# в гуще штурма своих задевает: ругают, но не отстраняют
+	if ally_hit > 1 and me == null:
 		get_tree().create_timer(4.0).timeout.connect(func() -> void: _finish("Огонь по своим. Тебя отстранили.", false))
 
 func on_kill(v: Vehicle) -> void:

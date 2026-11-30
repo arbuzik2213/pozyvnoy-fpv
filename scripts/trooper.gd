@@ -181,7 +181,8 @@ func _draw_ui() -> void:
 			_ui.draw_rect(Rect2(Vector2.ONE * k * 9.0, s - Vector2.ONE * k * 18.0), Color(0.55, 0.02, 0.0, a * (1.0 - k / 8.0)), false, 10.0)
 	if f.assault.active and not cam.is_position_behind(f.assault.place + Vector3(0, 16, 0)):
 		var m := cam.unproject_position(f.assault.place + Vector3(0, 16, 0)) * s / get_viewport().get_visible_rect().size
-		_ui.draw_colored_polygon(PackedVector2Array([m + Vector2(0, -9), m + Vector2(9, 0), m + Vector2(0, 9), m + Vector2(-9, 0)]), Color(1.0, 0.75, 0.2))
+		if m.is_finite() and Rect2(-s, s * 3.0).has_point(m):
+			_ui.draw_colored_polygon(PackedVector2Array([m + Vector2(0, -9), m + Vector2(9, 0), m + Vector2(0, 9), m + Vector2(-9, 0)]), Color(1.0, 0.75, 0.2))
 		_ui.draw_string(ThemeDB.fallback_font, m + Vector2(13, 6), "%d м" % int(eye().distance_to(f.assault.place)), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(1, 0.9, 0.6))
 	if _down > 0.0:
 		_ui.draw_rect(Rect2(Vector2.ZERO, s), Color(0.02, 0, 0, 0.75))
