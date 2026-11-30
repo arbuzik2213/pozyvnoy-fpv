@@ -156,7 +156,6 @@ func _room() -> void:
 	lamp.position = Vector3(0.15, 2.0, -0.95)
 	lamp.light_color = Color(1.0, 0.82, 0.60)
 	lamp.omni_range = 5.5
-	_yaw = lerpf(_yaw, _yaw_to, clampf(dt * 5.0, 0, 1))
 	lamp.light_energy = 1.7
 	lamp.shadow_enabled = true
 	add_child(lamp)
@@ -1130,6 +1129,7 @@ func _process(dt: float) -> void:
 	_t += dt
 	if not _cal.is_empty():
 		_cal_tick(dt)
+	_yaw = lerpf(_yaw, _yaw_to, clampf(dt * 5.0, 0, 1))
 	lamp.light_energy = 1.7 + sin(_t * 37.0) * 0.03 + (0.0 if sin(_t * 0.7) < 0.985 else -0.6)
 	if not _item.is_empty() and not _moving and not _held and _spin.length() > 0.0005:
 		_spin = _spin.lerp(Vector2.ZERO, clampf(dt * 2.5, 0, 1))

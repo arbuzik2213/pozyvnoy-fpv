@@ -22,7 +22,7 @@ jobs:
           godot --headless --path . --import > import.log 2>&1 || true
           grep -E "SCRIPT ERROR|Parse Error|ERROR|at:" import.log | head -60 || true
           ! grep -qE 'Parse Error|Compile Error' import.log
-          timeout 60 godot --headless --path . res://scenes/flight.tscn --quit-after 2 > chk.log 2>&1 || true; grep -A1 'Parse Error' chk.log | head -20; ! grep -q 'Parse Error' chk.log
+          timeout 60 godot --headless --path . res://scenes/flight.tscn --quit-after 2 > chk.log 2>&1 || true; grep -A1 'Parse Error' chk.log | head -20; timeout 60 godot --headless --path . --quit-after 2 >> chk.log 2>&1 || true; grep -A1 'Parse Error' chk.log | head -20; ! grep -q 'Parse Error' chk.log
       - name: Shots
         if: inputs.one != 'fast'
         env: {ONE: "${{ inputs.one }}"}
