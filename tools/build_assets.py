@@ -1240,9 +1240,10 @@ def person(n, src, H, rigged, flip=False, gun=False, n_tri=7000, rider=False, el
             bpy.ops.mesh.primitive_uv_sphere_add(radius=1, segments=14, ring_count=8, location=(0, hd.y - .075, hd.z + .015), scale=(.052, .040, .062))
             add((.55, .54, .52), 'Head')
         # палка
-        ha = rest['RightHand'].translation
-        bpy.ops.mesh.primitive_cylinder_add(radius=.013, depth=.85, vertices=8, location=(ha.x - .06, ha.y - .02, ha.z - .40))
-        add((.16, .09, .04), 'RightHand')
+        if elder == 'm':
+            ha = rest['RightHand'].translation
+            bpy.ops.mesh.primitive_cylinder_add(radius=.013, depth=.85, vertices=8, location=(ha.x - .06, ha.y - .02, ha.z - .40))
+            add((.16, .09, .04), 'RightHand')
         for x in ex:
             x.data.transform(Matrix())
         pick(*ex, o)
