@@ -472,7 +472,7 @@ func _make_ui() -> void:
 	ui.add_child(_info)
 	var right := HBoxContainer.new()
 	right.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	right.offset_left = -600
+	right.offset_left = -760
 	right.offset_right = -24
 	right.offset_top = 14
 	right.offset_bottom = 60
@@ -487,6 +487,7 @@ func _make_ui() -> void:
 		_launch()))
 	right.add_child(Ui.button("Настройки", _options))
 	right.add_child(Ui.button("Авторы", _credits))
+	right.add_child(Ui.button("Приватность", _privacy))
 	var row := HBoxContainer.new()
 	row.anchor_top = 1
 	row.anchor_right = 1
@@ -1125,6 +1126,34 @@ func _launch() -> void:
 			await get_tree().process_frame
 		get_tree().change_scene_to_file("res://scenes/flight.tscn"))
 
+func _notification(what: int) -> void:
+	if what != NOTIFICATION_WM_GO_BACK_REQUEST or flight != null or _busy or _moving:
+		return
+	if is_instance_valid(overlay):
+		overlay.queue_free()
+	elif not _item.is_empty():
+		_drop_item()
+	elif rx.focused:
+		_focus(false)
+	else:
+		_ask_quit()
+
+func _ask_quit() -> void:
+	var v := _sheet("Выйти из игры?")
+	v.add_child(Ui.button("Да, выйти", func() -> void:
+		Game.save()
+		get_tree().quit()))
+	_close(v, "Нет")
+
+func _privacy() -> void:
+	var v := _sheet("Приватность")
+	var l := Ui.label(tr("PRIVACY_TEXT") if Game.lang == "en" else PRIVACY, 17, Ui.DIM)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(l)
+	_close(v, "Закрыть")
+
+const PRIVACY := "Игра не собирает имя, почту, место и список приложений. Рекламы и счётчиков нет.\n\nЕсли включена «Нейросеть NPC», на наш сервер уходят числа игры (сколько бойцов, как далеко дрон) и текст, который ты пишешь в рацию. Отвечают нейросети NVIDIA или Cloudflare.\n\nМикрофон включается, только пока ты держишь «Говорить». Запись уходит на сервер, превращается в текст и не хранится нами. Без разрешения на микрофон игра работает.\n\nСохранения лежат только на устройстве. Выключить обмен с сервером: Настройки, «Нейросеть NPC: нет»."
+
 func _process(dt: float) -> void:
 	_t += dt
 	if not _cal.is_empty():
@@ -1136,7 +1165,7 @@ func _process(dt: float) -> void:
 		_turn_item(_spin * dt * 45.0)
 	if flight != null and is_instance_valid(_state) and visible:
 		_state.text = flight.status()
-		_ask_dr.visible = not flight.drone.alive and flight.drones_left > 0 and not flight.ready_drone and flight._prep <= 0.0
+		_ask_dr.visible = (not flight.drone.alive or not flight.drone.armed) and flight.drones_left > 0 and not flight.ready_drone and flight._prep <= 0.0
 	if not _busy and not _moving and not rx.focused and _item.is_empty():
 		cam.position.y = 1.42 + sin(_t * 0.9) * 0.005
 		cam.rotation_degrees = Vector3(-15 + sin(_t * 0.5) * 0.25, sin(_t * 0.31) * 0.6 + rad_to_deg(_yaw), 0)

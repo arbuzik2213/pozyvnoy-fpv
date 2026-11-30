@@ -31,6 +31,10 @@ var breach := false       # приказ заходить в дом
 var follow := false
 var _last := Vector3.INF  # где видел врага
 var _at_me := false
+var _act := ""             # что делает на досуге: drink phone talk fix
+var _prop: Node3D
+var _helm: Node3D
+var _stun := 0.0
 var kit := {}             # что несёт свой боец: bat, parts
 var helping := false
 var _inside := false
@@ -96,6 +100,8 @@ func _ready() -> void:
 		for n in _anim.get_animation_list():
 			if not n.begins_with("Death"):
 				_anim.get_animation(n).loop_mode = Animation.LOOP_LINEAR
+	if role != "civil" and _rng.randf() < 0.65:
+		_wear_helmet(m)
 	_play("Idle")
 
 func _play(n: String, k := 1.0) -> void:
@@ -105,6 +111,118 @@ func _play(n: String, k := 1.0) -> void:
 	if n != _cur and _anim.has_animation(n):
 		_cur = n
 		_anim.play(n, 0.22)
+
+func _bone(m: Node, part: String) -> BoneAttachment3D:
+	var l := m.find_children("*", "Skeleton3D", true, false)
+	if l.is_empty():
+		return null
+	var s := l[0] as Skeleton3D
+	for i in s.get_bone_count():
+		if s.get_bone_name(i).replace("mixamorig:", "").replace("mixamorig_", "").get_slice("_", 0) == part:
+			var a := BoneAttachment3D.new()
+			s.add_child(a)
+			a.bone_name = s.get_bone_name(i)
+			a.set_meta("rest", s.get_bone_global_rest(i).basis.orthonormalized())
+			return a
+	return null
+
+## Каска поверх головы: близкий разрыв её срывает.
+static var _hm: Mesh
+func _wear_helmet(m: Node) -> void:
+	var a := _bone(m, "Head")
+	if a == null:
+		return
+	if _hm == null:
+		var s := SphereMesh.new()
+		s.radius = 0.142
+		s.height = 0.17
+		s.is_hemisphere = true
+		s.radial_segments = 18
+		s.rings = 7
+		_hm = s
+	var mi := MeshInstance3D.new()
+	mi.mesh = _hm
+	mi.material_override = Mats.world("brown_mud_leaves_01", 0.5, [Color(0.46, 0.50, 0.32), Color(0.52, 0.47, 0.35), Color(0.40, 0.42, 0.36)][_rng.randi() % 3])
+	var inv: Basis = (a.get_meta("rest") as Basis).inverse()
+	mi.transform = Transform3D(inv * Basis(Vector3.RIGHT, 0.08), inv * Vector3(0, 0.115, 0.012))
+	mi.visibility_range_end = 90.0
+	a.add_child(mi)
+	_helm = mi
+
+## Рядом рвануло: каску срывает, из рук всё летит, боец оглушён.
+func blast(from: Vector3, k: float) -> void:
+	var away := global_position - from
+	away.y = 0
+	away = away.normalized()
+	_drop_prop()
+	if is_instance_valid(_helm) and _rng.randf() < 0.35 + k * 0.6:
+		flight.fly_off(_hm, (_helm as MeshInstance3D).material_override, _helm.global_position, away * (2.0 + 4.0 * k) + Vector3(0, 3.0 + 2.5 * k, 0), 0.07)
+		_helm.queue_free()
+		_helm = null
+	if state != DEAD and state != HIDE and k > 0.25:
+		_stun = 0.5 + k * 0.8
+		_play("Hit")
+
+# ---------- досуг ----------
+static var _bottle: Mesh
+static var _phone: Mesh
+func _leisure() -> void:
+	if not near or role == "ally" and squad != null:
+		return
+	_drop_prop(false)
+	var r := _rng.randf()
+	if r < 0.22:
+		_act = "drink"
+		if _bottle == null:
+			var c := CylinderMesh.new()
+			c.top_radius = 0.018
+			c.bottom_radius = 0.034
+			c.height = 0.22
+			c.radial_segments = 10
+			_bottle = c
+		_hold(_bottle, Mats.flat(Color(0.55, 0.72, 0.82), 0.15))
+	elif r < 0.45:
+		_act = "phone"
+		if _phone == null:
+			var b := BoxMesh.new()
+			b.size = Vector3(0.075, 0.15, 0.009)
+			_phone = b
+		_hold(_phone, Mats.flat(Color(0.03, 0.03, 0.035), 0.2))
+	elif r < 0.75:
+		for p: Person in flight.persons:
+			if p != self and p.state == IDLE and p.role == role and flat_dist(p.global_position) < 4.5:
+				_act = "talk"
+				_face((p.global_position - global_position).normalized(), 1.0)
+				return
+	elif role != "civil":
+		for v: Vehicle in flight.vehicles:
+			if not v.dead and v.path.is_empty() and flat_dist(v.global_position) < 5.0:
+				_act = "fix"
+				_face((v.global_position - global_position).normalized(), 1.0)
+				return
+
+func _hold(mesh: Mesh, mat: Material) -> void:
+	var a := _bone(get_child(1), "LeftHand")
+	if a == null:
+		return
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.material_override = mat
+	var inv: Basis = (a.get_meta("rest") as Basis).inverse()
+	mi.transform = Transform3D(inv, inv * Vector3(0.07, -0.03, 0.04))
+	mi.visibility_range_end = 45.0
+	a.add_child(mi)
+	_prop = a
+
+## Бросил, что было в руке. Бутылка разливается лужей.
+func _drop_prop(fling := true) -> void:
+	if is_instance_valid(_prop):
+		if fling and near and _prop.get_child_count() > 0:
+			var mi := _prop.get_child(0) as MeshInstance3D
+			flight.fly_off(mi.mesh, mi.material_override, mi.global_position, Vector3(_rng.randf_range(-1.5, 1.5), 1.2, _rng.randf_range(-1.5, 1.5)), 0.03, mi.mesh == _bottle)
+		_prop.queue_free()
+	_prop = null
+	_act = ""
 
 func alert(v: float) -> void:
 	if state != DEAD:
@@ -128,6 +246,11 @@ func tick(dt: float, dist: float) -> void:
 		visible = vis
 		if _anim:
 			_anim.active = vis
+	_stun = maxf(_stun - dt, 0.0)
+	if _stun > 0.0:
+		return
+	if _act != "" and state != IDLE:
+		_drop_prop(state != WALK)
 	_think -= dt
 	if _think <= 0.0:
 		_think = 0.2 + _rng.randf() * 0.12
@@ -525,7 +648,8 @@ func _patrol() -> void:
 			_walk_next()
 		else:
 			state = IDLE
-			_wait = _rng.randf_range(3, 14)
+			_wait = _rng.randf_range(4, 16)
+			_leisure()
 
 ## Следующий перекрёсток: по тротуару, без разворота на месте.
 var _prev := -1
@@ -623,6 +747,8 @@ func _move(dt: float) -> void:
 		_play("Walk", _vel / WALK_A)
 	elif state == ALERT:
 		_play("Crouch")
+	elif _act != "" and _anim and _anim.has_animation({"drink": "Drink", "phone": "Phone", "talk": "Talk", "fix": "Fix"}[_act]):
+		_play({"drink": "Drink", "phone": "Phone", "talk": "Talk", "fix": "Fix"}[_act])
 	else:
 		_play("Idle")
 
@@ -682,4 +808,5 @@ func die() -> void:
 	state = DEAD
 	collision_layer = 0
 	remove_from_group("hit")
-	_play("Death")
+	_drop_prop()
+	_play("Death", _rng.randf_range(0.85, 1.25))

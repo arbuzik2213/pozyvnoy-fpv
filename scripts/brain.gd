@@ -17,6 +17,8 @@ var _t := 8.0
 var _busy := false
 var _groups := {}
 var _fails := 0
+# бесплатная нейросеть не резиновая: не больше запросов за вылет
+const LIMIT := 140
 
 func start(flight: Node) -> void:
 	f = flight
@@ -43,7 +45,7 @@ func think() -> void:
 	# местное решение сразу, ответ сети потом его уточнит
 	for g in s:
 		act(g["id"], local(g))
-	if not Game.ai or Game.autotest != "":
+	if not Game.ai or Game.autotest != "" or asked >= LIMIT:
 		return
 	_busy = true
 	asked += 1
@@ -58,7 +60,7 @@ func _done(result: int, code: int, _h: PackedStringArray, body: PackedByteArray)
 		d = JSON.parse_string(body.get_string_from_utf8())
 	online = d is Dictionary and d.get("orders") is Dictionary
 	if not online:
-		_fails += 1
+		_fails += 6 if code == 429 else 1
 		return
 	_fails = 0
 	answered += 1

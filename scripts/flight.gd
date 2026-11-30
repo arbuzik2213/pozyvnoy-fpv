@@ -195,7 +195,7 @@ func _environment() -> void:
 	e.background_mode = Environment.BG_SKY
 	e.sky = sky
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	e.ambient_light_energy = 0.75
+	e.ambient_light_energy = 0.60
 	e.ambient_light_sky_contribution = 0.62
 	e.ambient_light_color = Color(0.62, 0.64, 0.66)
 	e.tonemap_mode = Environment.TONE_MAPPER_FILMIC
@@ -203,8 +203,8 @@ func _environment() -> void:
 	e.tonemap_white = 1.5
 	if Game.quality > 0:
 		e.adjustment_enabled = true
-		e.adjustment_contrast = 1.04
-		e.adjustment_saturation = 1.08
+		e.adjustment_contrast = 1.09
+		e.adjustment_saturation = 1.10
 	if Game.quality > 1:
 		e.glow_enabled = true
 		e.glow_intensity = 0.35
@@ -218,7 +218,7 @@ func _environment() -> void:
 	we.environment = e
 	add_child(we)
 	var sun := DirectionalLight3D.new()
-	sun.light_energy = float(_w["sun"])
+	sun.light_energy = float(_w["sun"]) * 1.32
 	sun.light_color = Color(1.0, 0.78, 0.60) if Game.weather == "dusk" else Color(1.0, 0.95, 0.87)
 	sun.rotation_degrees = Vector3(-9 if Game.weather == "dusk" else -46, 38, 0)
 	sun.shadow_enabled = Game.quality > 0 and Game.weather in ["clear", "dusk", "windy"]
@@ -253,6 +253,105 @@ func be_trooper() -> void:
 	_msg.offset_top = 74
 	me.order_txt = tr("Приказ: взять дом вместе с отрядом")
 	_say("Гнездо: ты в отряде «Клён». Идём на дом.", ["as_go"])
+
+## Мелочь отлетает: каска, бутылка, телефон. Падает на землю и лежит двадцать секунд.
+var _fly := 0
+func fly_off(mesh: Mesh, mat: Material, p: Vector3, v: Vector3, rest: float, water := false) -> void:
+	if _fly > 14 or p.distance_to(drone.global_position) > 140.0:
+		return
+	_fly += 1
+	var m := MeshInstance3D.new()
+	m.mesh = mesh
+	m.material_override = mat
+	add_child(m)
+	m.global_position = p
+	var spin := Vector3(randf_range(-9, 9), randf_range(-6, 6), randf_range(-9, 9))
+	var t := 0.0
+	var move := func(k: float) -> void:
+		t = k
+		var q := p + v * k + Vector3(0, -4.9 * k * k, 0)
+		m.global_position = Vector3(q.x, maxf(q.y, world.h(q.x, q.z) + rest), q.z)
+		if q.y > world.h(q.x, q.z) + rest:
+			m.rotation = spin * k
+	var tw := create_tween()
+	tw.tween_method(move, 0.0, 1.6, 1.6)
+	tw.tween_callback(func() -> void:
+		if water:
+			_puddle(m.global_position))
+	tw.tween_interval(20.0)
+	tw.tween_callback(func() -> void:
+		_fly -= 1
+		m.queue_free())
+
+func _puddle(p: Vector3) -> void:
+	var m := MeshInstance3D.new()
+	var c := CylinderMesh.new()
+	c.top_radius = 0.22
+	c.bottom_radius = 0.22
+	c.height = 0.004
+	c.radial_segments = 18
+	m.mesh = c
+	var w := StandardMaterial3D.new()
+	w.albedo_color = Color(0.05, 0.06, 0.07, 0.6)
+	w.roughness = 0.02
+	w.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.material_override = w
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(m)
+	m.global_position = world.on(p.x, p.z, 0.02)
+	m.scale = Vector3(0.1, 1, 0.1)
+	var t := create_tween()
+	t.tween_property(m, "scale", Vector3(1, 1, 0.8), 1.5).set_ease(Tween.EASE_OUT)
+	t.tween_interval(18.0)
+	t.tween_callback(m.queue_free)
+
+# ---------- устройство: пауза, «Назад», вырез экрана ----------
+func _notification(what: int) -> void:
+	if not _ready_done or ended:
+		return
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		if comms.open:
+			comms.toggle()
+		elif map_open():
+			toggle_map()
+		elif is_instance_valid(_ask):
+			_ask.queue_free()
+		elif off:
+			if is_instance_valid(_desk.overlay):
+				_desk.overlay.queue_free()
+			elif not _desk._busy:
+				_desk.put_on(goggles_on)
+		else:
+			ask_exit(_hud if me == null else me._ui)
+	elif what == NOTIFICATION_APPLICATION_PAUSED:
+		comms.talk(false)
+		Game.save()
+		get_tree().paused = true
+	elif what == NOTIFICATION_APPLICATION_RESUMED:
+		get_tree().paused = false
+
+## Кнопки не прячутся под камеру и скругления.
+func _insets(c: Control) -> void:
+	var sc := Vector2(DisplayServer.screen_get_size())
+	var sa := DisplayServer.get_display_safe_area()
+	if not OS.has_feature("mobile") or sc.x < 1.0 or sa.size.x < 1:
+		return
+	var k := get_viewport().get_visible_rect().size.x / sc.x
+	c.offset_left = clampf(sa.position.x * k, 0.0, 70.0)
+	c.offset_right = -clampf((sc.x - sa.end.x) * k, 0.0, 70.0)
+
+var _slow := 0.0
+## Телефон не тянет даже на самой низкой чёткости: снизить графику на следующий вылет.
+func _watch_fps(f: float) -> void:
+	if _scale > 0.65 or f > 21.0 or Game.quality == 0 or Game.autotest != "":
+		_slow = 0.0
+		return
+	_slow += 1.0
+	if _slow > 12.0:
+		_slow = -9999.0
+		Game.quality -= 1
+		Game.save()
+		_say("Графика снижена: со следующего вылета будет плавнее.")
 
 func throw_nade(p: Vector3, v: Vector3, mine: bool) -> void:
 	var m := MeshInstance3D.new()
@@ -609,6 +708,7 @@ func _make_hud() -> void:
 	_hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hud.theme = Ui.theme()
 	l2.add_child(_hud)
+	_insets(_hud)
 	sticks = Sticks.new()
 	_hud.add_child(sticks)
 	_msg = Ui.label("", 18, Color(0.93, 0.92, 0.86))
@@ -625,7 +725,7 @@ func _make_hud() -> void:
 	_goal = Ui.label("", 19, Ui.INK)
 	_goal.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
 	_goal.add_theme_constant_override("outline_size", 5)
-	_goal.position = Vector2(16, 340)
+	_goal.position = Vector2(150, 100)
 	_hud.add_child(_goal)
 	_task = Ui.label("", 18, Color(1.0, 0.86, 0.55))
 	_task.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
@@ -657,7 +757,7 @@ func _make_hud() -> void:
 		sound.one("click"), Color(1.0, 0.8, 0.25))
 	_kind_buttons()
 	_radio = VBoxContainer.new()
-	_radio.position = Vector2(150, 100)
+	_radio.position = Vector2(150, 160)
 	_radio.visible = false
 	_hud.add_child(_radio)
 	for a in [["Написать", func() -> void: comms.toggle()], ["Дай цель", _cmd_target], ["Где РЭБ?", _cmd_jam], ["Арта по метке", _cmd_arty], ["Где штурм?", _cmd_assault], ["Домой", func() -> void: _finish("Вернулся на точку", kills > 0)]]:
@@ -847,6 +947,7 @@ func status() -> String:
 	return tr("Дрон висит. Высота %d м, %.2f В на банку, до дома %d м") % [int(drone.global_position.y - world.h(drone.global_position.x, drone.global_position.z)), drone.cell_volts(), int(drone.global_position.distance_to(world.home))]
 
 func _say(t: String, voice: Array = []) -> void:
+	t = tr(t)
 	_msg.text = t if tutor == null else ""
 	sound.say(voice)
 	get_tree().create_timer(6.5).timeout.connect(func() -> void:
@@ -1022,6 +1123,7 @@ func _explode(pos: Vector3, power: float, direct: Object, dir: Vector3) -> void:
 					_say("Гнездо: в доме кто-то был.", ["house_hit"])
 			continue
 		if p == direct or r < 5.5 * power:
+			p.blast(pos, 1.0)
 			p.die()
 			if p.role == "civil":
 				_civil()
@@ -1030,6 +1132,8 @@ func _explode(pos: Vector3, power: float, direct: Object, dir: Vector3) -> void:
 			else:
 				score += 15
 		elif r < 120.0:
+			if r < 16.0 * power:
+				p.blast(pos, clampf(1.0 - r / (16.0 * power), 0.0, 1.0))
 			p.alert(1.2)
 			if p.role == "civil" and p._shelter == Vector3.INF and not p._seek_house():
 				p._run_from(pos)
@@ -1566,6 +1670,7 @@ func _perf(dt: float) -> void:
 	_fps_t = 0.0
 	var f := Engine.get_frames_per_second()
 	var cap := float(Engine.max_fps)
+	_watch_fps(float(f))
 	var base: float = [0.55, 0.7, 0.9][Game.quality]
 	# чёткость снижаем, только если не успевает видеочип; процессор это не ускорит
 	var gpu := RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid())
@@ -2106,6 +2211,37 @@ func _test_new() -> void:
 			g_.tick(0.1, 60.0)
 			t_ += 1
 		printerr("PHYS granny hides ", g_.state == Person.HIDE, " after ", t_ * 0.1, " s, inside ", g_._inside)
+	var lf: Person = null
+	for p in persons:
+		if p.role == "soldier" and p.state in [Person.IDLE, Person.WALK] and p.squad == null:
+			lf = p
+			break
+	drone.global_position = lf.global_position + Vector3(0, 40, 0)
+	lf.near = true
+	lf.visible = true
+	var acts := {}
+	for q in 60:
+		lf._leisure()
+		acts[lf._act] = int(acts.get(lf._act, 0)) + 1
+	if not is_instance_valid(lf._helm):
+		lf._wear_helmet(lf.get_child(1))
+	printerr("PHYS acts ", acts, " helm ", is_instance_valid(lf._helm), " clips ", lf._anim.get_animation_list())
+	for q in 80:
+		lf._leisure()
+		if lf._act == "drink":
+			break
+	lf.state = Person.IDLE
+	lf._anim.active = true
+	lf._move(0.1)
+	_look(lf.global_position - lf.global_basis.z * 2.0 + Vector3(0.8, 1.5, 0), lf.global_position + Vector3(0, 1.1, 0))
+	for q in 20:
+		await get_tree().process_frame
+	await _snap("clear_drink")
+	lf.blast(lf.global_position + Vector3(2, 0, 0), 0.9)
+	printerr("PHYS blast act '", lf._act, "' helm ", is_instance_valid(lf._helm), " flying ", _fly, " stun ", lf._stun > 0.0)
+	for q in 4:
+		await get_tree().process_frame
+	await _snap("clear_blast")
 	printerr("PHYS routes ", world.routes.size(), " junctions ", world.junc.size(), " cars on routes ", turned)
 	drone.armed = true
 	drone.global_position = world.on(world.city.x, world.city.y, 45.0)

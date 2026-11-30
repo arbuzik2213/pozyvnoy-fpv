@@ -68,9 +68,9 @@ func _ready() -> void:
 				_stairs(cx, f)
 		if b % 5 == 2:
 			# крыльцо: пологий въезд от земли к двери
-			boxes.append([Vector3(cx, -0.16, -DEPTH * 0.5 - 1.35), Vector3(2.2, 0.3, 3.0), Basis(Vector3.RIGHT, 0.24)])
+			boxes.append([Vector3(cx, -0.16, -DEPTH * 0.5 - 1.35), Vector3(2.2, 0.3, 3.0), Basis(Vector3.RIGHT, -0.24)])
 			_rec = false
-			_box("slab", Vector3(cx, -0.16, -DEPTH * 0.5 - 1.35), Vector3(2.2, 0.3, 3.0), Basis(Vector3.RIGHT, 0.24))
+			_box("slab", Vector3(cx, -0.16, -DEPTH * 0.5 - 1.35), Vector3(2.2, 0.3, 3.0), Basis(Vector3.RIGHT, -0.24))
 			_rec = true
 		if top == _floors:
 			_box("slab", Vector3(cx, _floors * FL + 0.25, 0), Vector3(BAY, 0.3, DEPTH + 0.5))

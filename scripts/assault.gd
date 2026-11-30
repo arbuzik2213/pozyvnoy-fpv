@@ -139,7 +139,7 @@ func step(dt: float) -> void:
 	for p in foe:
 		near_foe += int(is_instance_valid(p) and p.state != Person.DEAD and (p.state != Person.HIDE or p._inside) and p.global_position.distance_to(place) < 30.0)
 	if near_own > near_foe:
-		hold = minf(hold + dt * 0.035 * (near_own - near_foe), 1.0)
+		hold = minf(hold + dt * 0.05 * (near_own - near_foe), 1.0)
 	elif near_foe > near_own:
 		hold = maxf(hold - dt * 0.015, 0.0)
 	if hold > 0.5 and not _said:

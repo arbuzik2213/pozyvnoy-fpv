@@ -73,6 +73,9 @@ func start(flight: Node, p: Vector3) -> void:
 	cam.add_child(_flash)
 	lives = 4 + (3 if Game.brigade == 3 else 0)
 	_make_ui()
+	if OS.has_feature("pc") and Game.autotest == "":
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	tree_exiting.connect(func() -> void: Input.mouse_mode = Input.MOUSE_MODE_VISIBLE)
 	place(p)
 
 func place(p: Vector3) -> void:
@@ -186,7 +189,7 @@ func _draw_ui() -> void:
 func _unhandled_input(e: InputEvent) -> void:
 	if f.comms.open or f.map_open() or is_instance_valid(f._ask):
 		return
-	if e is InputEventScreenTouch:
+	if e is InputEventScreenTouch and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		var p: Vector2 = e.position
 		if e.pressed:
 			if _btns["fire"].get_global_rect().has_point(p) and _id["look"] < 0:
@@ -210,6 +213,11 @@ func _unhandled_input(e: InputEvent) -> void:
 			run = mv.y < -0.92
 		elif e.index == _id["look"]:
 			look(e.relative * 0.0034 * Game.sens * (0.5 if aim else 1.0))
+	elif e is InputEventMouseButton and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		if e.button_index == MOUSE_BUTTON_LEFT:
+			firing = e.pressed
+		elif e.button_index == MOUSE_BUTTON_RIGHT:
+			aim = e.pressed
 	elif e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		look(e.relative * 0.0024 * Game.sens)
 
@@ -368,7 +376,7 @@ func _physics_process(dt: float) -> void:
 	cam.rotation = Vector3(pitch, yaw, 0.0 if alive else 0.9)
 	cam.fov = lerpf(cam.fov, 46.0 if aim else 74.0, clampf(dt * 11.0, 0, 1))
 	var low := 0.22 if _reload > 0.0 else 0.0
-	var home := Vector3(0.0, -0.115, -0.34) if aim else Vector3(0.15, -0.19, -0.40)
+	var home := Vector3(0.0, -0.262, -0.62) if aim else Vector3(0.17, -0.36, -0.66)
 	_gun.position = _gun.position.lerp(home + Vector3(cos(_bob) * 0.006, sin(_bob * 2.0) * 0.006 - low, _kick * 0.8), clampf(dt * 13.0, 0, 1))
 	_gun.rotation = Vector3(_kick * 0.6 - low * 2.0, 0, 0)
 
@@ -399,6 +407,11 @@ func _process(dt: float) -> void:
 	if f == null or f.ended:
 		return
 	_ui.visible = not f.map_open()
+	if OS.has_feature("pc") and Game.autotest == "":
+		var free: bool = f.map_open() or f.comms.open or is_instance_valid(f._ask)
+		var mm := Input.MOUSE_MODE_VISIBLE if free else Input.MOUSE_MODE_CAPTURED
+		if Input.mouse_mode != mm:
+			Input.mouse_mode = mm
 	_ui.queue_redraw()
 	_info.text = tr("Здоровье %d    Патроны %d / %d    Гранаты %d    Жизни %d") % [int(maxf(hp, 0)), ammo, mags * MAG, nades, lives]
 	_ord.text = order_txt

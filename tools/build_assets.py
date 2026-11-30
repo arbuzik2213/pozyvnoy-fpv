@@ -920,7 +920,8 @@ for S, s in (('Left', 'l'), ('Right', 'r')):
     MAP.update({f'{S}Shoulder': f'clavicle_{s}', f'{S}Arm': f'upperarm_{s}', f'{S}ForeArm': f'lowerarm_{s}', f'{S}Hand': f'hand_{s}',
                 f'{S}UpLeg': f'thigh_{s}', f'{S}Leg': f'calf_{s}', f'{S}Foot': f'foot_{s}', f'{S}ToeBase': f'ball_{s}'})
 NEXT = {f'{S}{a}': f'{S}{b}' for S in ('Left', 'Right') for a, b in (('Arm', 'ForeArm'), ('ForeArm', 'Hand'), ('UpLeg', 'Leg'), ('Leg', 'Foot'))}
-CLIPS = {'Idle': 'Idle_Loop', 'Walk': 'Walk_Loop', 'Jog': 'Jog_Fwd_Loop', 'Sprint': 'Sprint_Loop', 'Aim': 'Pistol_Idle_Loop', 'Crouch': 'Crouch_Idle_Loop', 'Death': 'Death01', 'Ride': 'Driving_Loop'}
+CLIPS = {'Idle': 'Idle_Loop', 'Walk': 'Walk_Loop', 'Jog': 'Jog_Fwd_Loop', 'Sprint': 'Sprint_Loop', 'Aim': 'Pistol_Idle_Loop', 'Crouch': 'Crouch_Idle_Loop', 'Death': 'Death01', 'Ride': 'Driving_Loop',
+         'Talk': 'Idle_Talking_Loop', 'Phone': 'Idle_Torch_Loop', 'Drink': 'Interact', 'Fix': 'Fixing_Kneeling', 'Hit': 'Hit_Chest'}
 
 
 def key(n):
@@ -1121,7 +1122,7 @@ def person(n, src, H, rigged, flip=False, gun=False, n_tri=7000, rider=False, el
     H0 = retarget(1)[0]['RightHand']
     LF = rest['LeftForeArm'].to_quaternion().inverted() @ rest['LeftHand'].to_quaternion()
     RF = rest['RightForeArm'].to_quaternion().inverted() @ rest['RightHand'].to_quaternion()
-    clips = {'Ride': 'Driving_Loop'} if rider else {k: v for k, v in CLIPS.items() if k != 'Ride'}
+    clips = {'Ride': 'Driving_Loop'} if rider else {k: v for k, v in CLIPS.items() if k != 'Ride' and v in bpy.data.actions}
     done = {}
     for clip, sn in clips.items():
         a0 = bpy.data.actions[sn]

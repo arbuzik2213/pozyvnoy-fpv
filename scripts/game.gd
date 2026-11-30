@@ -90,6 +90,9 @@ var autotest := ""
 func _ready() -> void:
 	tuner = Tuner.new()
 	add_child(tuner)
+	get_tree().quit_on_go_back = false
+	if not FileAccess.file_exists(SAVE):
+		_first_run()
 	load_save()
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--shot="):
@@ -101,6 +104,14 @@ func _ready() -> void:
 	apply_volume()
 	Lang.apply(lang)
 	apply_video(true)
+
+## Первый запуск: графика по памяти и ядрам, язык по телефону.
+func _first_run() -> void:
+	var gb := float(OS.get_memory_info().get("physical", 0)) / 1073741824.0
+	quality = 0 if (gb > 0.5 and gb < 5.0) or OS.get_processor_count() < 6 else 1
+	fps_cap = 0 if quality == 0 else 1
+	show_fps = false
+	lang = "ru" if OS.get_locale_language() in ["ru", "uk", "be", "kk"] else "en"
 
 func brig() -> Dictionary:
 	return BRIGADES[side][brigade]
@@ -120,11 +131,13 @@ func apply_volume() -> void:
 	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(volume, 0.0001)))
 
 func save() -> void:
-	var f := FileAccess.open(SAVE, FileAccess.WRITE)
+	var f := FileAccess.open(SAVE + ".tmp", FileAccess.WRITE)
 	if f:
 		f.store_string(JSON.stringify({"side": side, "brigade": brigade, "drone": drone,
 			"weather": weather, "map": map, "rf": tuner.freq, "rv": tuner.vol, "ron": tuner.on, "mode": mode, "tut": tutorial_done, "quality": quality, "volume": volume, "voice": voice, "sens": sens, "stick": stick_size, "noise": noise, "lang": lang, "fps": fps_cap, "showfps": show_fps,
 			"ai": ai, "role": role, "rc": rc, "xp": xp, "wins": wins, "sorties": sorties}))
+		f.close()
+		DirAccess.rename_absolute(SAVE + ".tmp", SAVE)
 
 func load_save() -> void:
 	if not FileAccess.file_exists(SAVE):
@@ -138,7 +151,7 @@ func load_save() -> void:
 	weather = d["weather"] if WEATHER.has(d.get("weather", "")) else weather
 	mode = clampi(int(d.get("mode", 0)), 0, 2)
 	tutorial_done = bool(d.get("tut", false))
-	quality = int(d.get("quality", quality))
+	quality = clampi(int(d.get("quality", quality)), 0, 2)
 	volume = float(d.get("volume", volume))
 	fps_cap = clampi(int(d.get("fps", 1)), 0, 2)
 	show_fps = bool(d.get("showfps", true))

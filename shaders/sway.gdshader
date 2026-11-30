@@ -1,6 +1,6 @@
 shader_type spatial;
 // Трава и кусты: верхушки качает ветер, свет мягкий, как сквозь листья.
-render_mode cull_disabled, diffuse_wrap, specular_disabled;
+render_mode cull_disabled, diffuse_lambert_wrap, specular_disabled;
 uniform sampler2D tex : source_color, filter_linear_mipmap;
 uniform vec4 tint : source_color = vec4(1.0);
 uniform float snow = 0.0;

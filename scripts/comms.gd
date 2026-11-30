@@ -116,6 +116,9 @@ func _show() -> void:
 # ---------- голос ----------
 ## Микрофон включается при нажатии и выключается при отпускании.
 func talk(on: bool) -> void:
+	if on and not Game.ai:
+		f._say("Включи «Нейросеть NPC» в настройках.")
+		return
 	if on:
 		if OS.get_name() == "Android" and not "android.permission.RECORD_AUDIO" in OS.get_granted_permissions():
 			OS.request_permission("RECORD_AUDIO")
@@ -226,6 +229,10 @@ func say(t: String) -> void:
 func ask(t: String) -> void:
 	if t == "":
 		_asked = ""
+		f.brain.asked += 1
+		if f.brain.asked > Brain.LIMIT:
+			f.local_order()
+			return
 	if not Game.ai or Game.autotest != "" or _busy:
 		if t != "" and _asked == "none":
 			reply("Гнездо: повтори короче.")
@@ -256,6 +263,7 @@ func _done(result: int, code: int, _h: PackedStringArray, body: PackedByteArray)
 func reply(t: String) -> void:
 	_line(tr(t))
 	f._say(t)
+	f.sound.one("radio", -14.0)
 	speak(tr(t).get_slice(":", 1))
 
 static func speak(t: String) -> void:
