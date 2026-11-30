@@ -20,6 +20,12 @@ const KINDS := {
 	"vaz": {"name": "Жигули", "hp": 0.3, "speed": 11.0, "mil": false, "gun": false, "xp": 0},
 	"lada": {"name": "Жигули", "hp": 0.3, "speed": 13.0, "mil": false, "gun": false, "xp": 0},
 	"kamaz_civ": {"name": "Грузовик", "hp": 0.6, "speed": 9.0, "mil": false, "gun": false, "xp": 0},
+	"bus_civ": {"name": "Автобус", "hp": 0.7, "speed": 8.0, "mil": false, "gun": false, "xp": 0},
+	"van_civ": {"name": "Легковая под чехлом", "hp": 0.4, "speed": 10.0, "mil": false, "gun": false, "xp": 0},
+	"ural": {"name": "Тентованный", "hp": 0.6, "speed": 11.0, "mil": true, "gun": false, "xp": 50},
+	"fuel": {"name": "Топливозаправщик", "hp": 0.35, "speed": 9.0, "mil": true, "gun": false, "xp": 90},
+	"gunbus": {"name": "Пикап с пулемётом", "hp": 0.4, "speed": 14.0, "mil": true, "gun": true, "xp": 60},
+	"zu": {"name": "Зенитка на КамАЗе", "hp": 0.6, "speed": 9.0, "mil": true, "gun": true, "xp": 110},
 	"uaz_civ": {"name": "УАЗ", "hp": 0.5, "speed": 10.0, "mil": false, "gun": false, "xp": 0},
 }
 
@@ -58,13 +64,16 @@ func setup(w: World, f: Node, k: String, p: PackedVector2Array, start: int, dir 
 	path = p
 	_i = start
 	_dir = dir
+	for r in w.routes.size():
+		if p.size() > 1 and w.routes[r].size() == p.size() and w.routes[r][0] == p[0] and w.routes[r][1] == p[1]:
+			route = r
 
 func _ready() -> void:
 	add_to_group("hit")
 	add_to_group("vehicle")
 	collision_layer = 4
 	collision_mask = 0
-	var mn := "kamaz" if kind == "rab" else "pickup_red" if kind == "pickup_civ" else kind.trim_suffix("_civ")
+	var mn: String = {"ural": "kamaz", "fuel": "kamaz", "zu": "kamaz", "rab": "kamaz", "gunbus": "pickup", "pickup_civ": "pickup_red", "van_civ": "vaz"}.get(kind, kind.trim_suffix("_civ"))
 	_model = Mats.scene(mn)
 	add_child(_model)
 	var a := AABB()
@@ -79,6 +88,7 @@ func _ready() -> void:
 			_tint(mi, Color(0.75, 0.8, 0.9))
 	if not first:
 		_size = a.size
+	_fit(kind)
 	if kind == "rab":
 		var ant := Mats.scene("antenna")
 		ant.position = Vector3(0, _size.y * 0.92, 1.4)
@@ -107,6 +117,92 @@ func _ready() -> void:
 	if path.size() > 1 and _i < path.size():
 		position = world.on(path[_i].x, path[_i].y)
 	_settle(1.0)
+
+## Надстройки: бочка, пулемёт на станке, спаренная зенитка, тент.
+func _fit(k: String) -> void:
+	var dark := Mats.flat(Color(0.07, 0.075, 0.06), 0.5)
+	var olive := Mats.flat(Color(0.17, 0.19, 0.11), 0.85)
+	match k:
+		"fuel":
+			_add(_tube(_size.x * 0.40, _size.z * 0.55), Vector3(0, _size.y * 0.72, _size.z * 0.17), Vector3(PI * 0.5, 0, 0), olive)
+		"ural":
+			var b := BoxMesh.new()
+			b.size = Vector3(_size.x * 0.92, _size.y * 0.5, _size.z * 0.52)
+			_add(b, Vector3(0, _size.y * 0.72, _size.z * 0.18), Vector3.ZERO, olive)
+		"gunbus":
+			_add(_tube(0.05, 0.9), Vector3(0, _size.y * 0.85, _size.z * 0.24), Vector3.ZERO, dark)
+			_add(_tube(0.035, 1.5), Vector3(0, _size.y * 1.1, _size.z * 0.1), Vector3(PI * 0.5 + 0.15, 0, 0), dark)
+		"zu":
+			for e: float in [-0.22, 0.22]:
+				_add(_tube(0.045, 2.6), Vector3(e, _size.y * 1.02, _size.z * 0.12), Vector3(-0.9, 0, 0), dark)
+			_add(_tube(0.45, 0.5), Vector3(0, _size.y * 0.75, _size.z * 0.25), Vector3.ZERO, dark)
+
+func _tube(r: float, l: float) -> CylinderMesh:
+	var c := CylinderMesh.new()
+	c.top_radius = r
+	c.bottom_radius = r
+	c.height = l
+	c.radial_segments = 14
+	return c
+
+func _add(m: Mesh, p: Vector3, r: Vector3, mat: Material) -> void:
+	var mi := MeshInstance3D.new()
+	mi.mesh = m
+	mi.material_override = mat
+	mi.position = p
+	mi.rotation = r
+	mi.visibility_range_end = 320.0
+	_model.add_child(mi)
+
+## Приказ от нейросети или местных правил.
+func order(a: String) -> void:
+	if dead:
+		return
+	match a:
+		"speed": _rush = 14.0
+		"detour": _detour = 25.0
+		"dismount":
+			if _seen > 0.5 and not info.has("rider"):
+				alarm(true)
+
+var _rush := 0.0
+var _detour := 0.0
+var jumped := false
+var route := -1
+## На перекрёстке можно свернуть: подальше от опасности или просто по делам.
+func _turn_off() -> void:
+	if route < 0 or (not convoy.is_empty() and _detour <= 0.0):
+		return
+	var key := Vector2i(route, _i)
+	if not world.junc.has(key):
+		return
+	var ahead := _i + _dir * 6
+	var bad: bool = ahead >= 0 and ahead < path.size() and flight.hot(world.on(path[ahead].x, path[ahead].y), 70.0)
+	if not bad and _detour <= 0.0 and randf() > 0.4:
+		return
+	var l: Array = world.junc[key]
+	var q: Array = l[randi() % l.size()]
+	var np: PackedVector2Array = world.routes[q[0]]
+	var nd := 1 if randf() < 0.5 else -1
+	if int(q[1]) + nd * 4 < 0 or int(q[1]) + nd * 4 >= np.size():
+		nd = -nd
+	if int(q[1]) + nd < 0 or int(q[1]) + nd >= np.size():
+		return
+	path = np
+	route = q[0]
+	_i = q[1]
+	_dir = nd
+
+## Байк: дрон совсем рядом, водитель спрыгивает на ходу.
+func _jump_off() -> void:
+	jumped = true
+	if is_instance_valid(_rider):
+		_rider.queue_free()
+	_rider = null
+	var s := 1.0 if randf() < 0.5 else -1.0
+	var r := global_transform.basis.x * s
+	if enemy and flight.troops() < flight.TROOP_MAX:
+		flight.bail_out(global_position + r * 1.2, r)
 
 func _tint(mi: MeshInstance3D, c: Color) -> void:
 	for i in mi.mesh.get_surface_count():
@@ -155,7 +251,13 @@ func tick(dt: float, range_: float) -> void:
 				alarm(true)
 		if _seen > 0.8 and enemy:
 			get_tree().call_group("soldier", "radio", global_position)
-	_drive(dt, _seen > 0.8, dist)
+	_rush = maxf(_rush - dt, 0.0)
+	_detour = maxf(_detour - dt, 0.0)
+	if info.has("rider") and not jumped and _seen > 0.5 and dist < 16.0 and _v > 2.0:
+		var to := global_position - d.global_position
+		if d.linear_velocity.dot(to.normalized()) > 5.0 and randf() < dt * 1.6:
+			_jump_off()
+	_drive(dt, _seen > 0.8 or _rush > 0.0, dist)
 	if enemy and bool(info["gun"]) and _seen > 0.8 and _vis and dist < 260.0 and _cool <= 0.0:
 		if _burst <= 0:
 			_burst = 7
@@ -168,7 +270,8 @@ func tick(dt: float, range_: float) -> void:
 ## Кто впереди на этой же дороге. Ищется три раза в секунду, а не каждый кадр.
 ## Колонна встала: голова подбита или увидели дрон. Экипаж наружу.
 func halt(dismount: bool) -> void:
-	if halted or dead:
+	# байки не встают никогда: только газ
+	if halted or dead or info.has("rider"):
 		return
 	halted = true
 	if dismount:
@@ -209,7 +312,7 @@ func _find_front() -> void:
 func _drive(dt: float, scared: bool, dist: float) -> void:
 	if path.size() < 2 or float(info["speed"]) <= 0.0:
 		return
-	if halted:
+	if halted or jumped:
 		_v = move_toward(_v, 0.0, dt * 6.0)
 		if _v > 0.1:
 			position += -Basis(Vector3.UP, rotation.y).z * _v * dt
@@ -218,6 +321,8 @@ func _drive(dt: float, scared: bool, dist: float) -> void:
 	var want := float(info["speed"]) * (0.75 if not scared else 1.35)
 	if not bool(info["mil"]) and dist < 40.0 and scared:
 		want = float(info["speed"]) * 1.5
+	if scared and info.has("rider"):
+		want *= 1.2
 	var next := _i + _dir
 	if next < 0 or next >= path.size():
 		if once:
@@ -234,6 +339,7 @@ func _drive(dt: float, scared: bool, dist: float) -> void:
 	var p := Vector2(position.x, position.z)
 	if p.distance_to(path[next]) < maxf(7.0, _v * dt * 1.5):
 		_i = next
+		_turn_off()
 	# не въезжать в машину впереди
 	if is_instance_valid(_front):
 		var gap := global_position.distance_to(_front.global_position)

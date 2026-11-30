@@ -28,10 +28,10 @@ jobs:
         env: {ONE: "${{ inputs.one }}"}
         run: |
           mkdir -p shots; export HOME=$HOME
-          run() { timeout 600 xvfb-run -a -s "-screen 0 960x432x24" godot --path . --resolution 960x432 --audio-driver Dummy -- "$@" > shots/log_$2.txt 2>&1; grep -E "SHOT|RADIO|LAP|PHYS|SCRIPT ERROR|ERROR|at:|GDScript" shots/log_$2.txt | sort | uniq -c | sort -rn | head -50; }
+          run() { timeout 1500 xvfb-run -a -s "-screen 0 960x432x24" godot --path . --resolution 960x432 --audio-driver Dummy -- "$@" > shots/log_$2.txt 2>&1; grep -E "SHOT|RADIO|LAP|PHYS|SCRIPT ERROR|ERROR|at:|GDScript" shots/log_$2.txt | sort | uniq -c | sort -rn | head -50; }
           [ -n "$ONE" -a "$ONE" != menu ] || run --shot=menu menu || true
           for m in ${ONE:-clear dusk rain windy}; do [ $m = menu ] && continue; run --shot=$m $m || true; done
-          find ~/.local/share/godot/app_userdata -name '*.png' -exec cp {} shots/ \;
+          find ~/.local/share/godot/app_userdata \( -name '*.png' -o -name 'map_*.jpg' \) -exec cp {} shots/ \;
           ls shots
       - uses: actions/upload-artifact@v4
         if: always()

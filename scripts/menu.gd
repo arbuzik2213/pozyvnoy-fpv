@@ -19,6 +19,11 @@ var _spin := Vector2.ZERO
 var _held := false
 var _hs: Node3D
 var _state: Label
+var _ask_dr: Button
+var _patch: Patch
+var _photo: TextureRect
+var _cal := {}
+var _cal_l: Label
 var _hand: OmniLight3D
 var _t := 0.0
 var _busy := false
@@ -371,6 +376,14 @@ func _card(row: HBoxContainer, id: String, title: String) -> void:
 		x.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		v.add_child(x)
 	_cards[id] = [name_, about]
+	if id == "brig":
+		_patch = Patch.new()
+		_corner(_patch, p, _chevron)
+	elif id == "map":
+		_photo = TextureRect.new()
+		_photo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		_corner(_photo, p, _big_map)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var h := HBoxContainer.new()
 	h.anchor_top = 1
 	h.anchor_right = 1
@@ -386,6 +399,19 @@ func _card(row: HBoxContainer, id: String, title: String) -> void:
 		b.add_theme_font_size_override("font_size", 26)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		h.add_child(b)
+
+## Значок в углу карточки, по нажатию открывается крупно.
+func _corner(c: Control, p: Control, f: Callable) -> void:
+	p.add_child(c)
+	c.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	c.offset_left = -60
+	c.offset_right = -6
+	c.offset_top = 6
+	c.offset_bottom = 60
+	c.mouse_filter = Control.MOUSE_FILTER_STOP
+	c.gui_input.connect(func(e: InputEvent) -> void:
+		if e is InputEventScreenTouch and e.pressed:
+			f.call_deferred())
 
 func _turn(id: String, d: int) -> void:
 	match id:
@@ -413,7 +439,140 @@ func _refresh() -> void:
 	for k in a:
 		_cards[k][0].text = a[k][0]
 		_cards[k][1].text = a[k][1]
+	_patch.set_key(Game.side + str(Game.brigade))
+	_photo.texture = MapView.photo(Game.map)
 	_info.text = tr("%s · вылетов %d · опыт %d") % [tr(Game.rank()), Game.sorties, Game.xp]
+
+## Шеврон бригады крупно и что на нём нарисовано.
+func _chevron() -> void:
+	var v := _sheet("Шевроны")
+	for i in Game.BRIGADES[Game.side].size():
+		var k: String = Game.side + str(i)
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", 18)
+		var p := Patch.new()
+		p.set_key(k)
+		p.custom_minimum_size = Vector2(84, 84)
+		h.add_child(p)
+		var t := VBoxContainer.new()
+		t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		t.add_child(Ui.label(Game.BRIGADES[Game.side][i]["name"], 19, Ui.ACC if i == Game.brigade else Ui.INK))
+		var d := Ui.label(Patch.MEAN[k], 15, Ui.DIM)
+		d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		t.add_child(d)
+		h.add_child(t)
+		v.add_child(h)
+	_close(v, "Закрыть")
+
+## Фото карты во весь экран.
+func _big_map() -> void:
+	if is_instance_valid(overlay):
+		overlay.queue_free()
+	var o := Control.new()
+	overlay = o
+	o.set_anchors_preset(Control.PRESET_FULL_RECT)
+	ui.add_child(o)
+	var w := World.new()
+	w.prepare()
+	var m := MapView.new()
+	m.world = w
+	o.add_child(m)
+	o.tree_exited.connect(w.free)
+	var z := Ui.button("+ / −", func() -> void: m.set_zoom(1.0 if m.zoom > 2.5 else m.zoom + 1.0, Vector2.ZERO))
+	var c := Ui.button("Закрыть", func() -> void: o.queue_free(), true)
+	for q in [[z, 24.0], [c, 92.0]]:
+		q[0].set_anchors_preset(Control.PRESET_TOP_RIGHT)
+		q[0].offset_left = -164
+		q[0].offset_right = -20
+		q[0].offset_top = q[1]
+		q[0].offset_bottom = q[1] + 56.0
+		o.add_child(q[0])
+
+## Калибровка пульта: четыре движения, дальше игра знает все каналы.
+func _controls() -> void:
+	_cal = {}
+	var v := _sheet("Пульт и клавиатура")
+	var pads := Input.get_connected_joypads()
+	var t := tr("Не подключено ничего. Подключи пульт по USB (режим Joystick / HID) или геймпад.") if pads.is_empty() else tr("Подключено: %s") % Input.get_joy_name(pads[0])
+	if not Game.rc.is_empty():
+		t += "\n" + tr("Пульт настроен.")
+	var l := Ui.label(t, 18)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(l)
+	_cal_l = Ui.label("", 22, Ui.ACC)
+	_cal_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(_cal_l)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 10)
+	v.add_child(h)
+	var a := Ui.button("Настроить пульт", _cal_start)
+	var b := Ui.button("Сбросить", func() -> void:
+		Game.rc = {}
+		_controls())
+	a.disabled = pads.is_empty()
+	for x in [a, b]:
+		x.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		x.custom_minimum_size = Vector2(0, 52)
+		h.add_child(x)
+	for q in ["Клавиатура: W S высота, A D поворот, стрелки полёт, Shift полный ход, Пробел взлёт, G очки, M карта, R рация, Q режим, E сброс или метка, Z зум, Esc меню.", "Геймпад: стики полёт, A взлёт, B очки, X сброс, Y режим, LB рация, RB зум, Back карта, Start меню.", "Пульт: кнопки 1 взлёт, 2 режим, 3 сброс, 4 очки."]:
+		var k := Ui.label(q, 16, Ui.DIM)
+		k.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		v.add_child(k)
+	_close(v)
+
+func _cal_start() -> void:
+	var pads := Input.get_connected_joypads()
+	if not pads.is_empty():
+		_cal = {"d": pads[0], "step": -1, "t": 3.0, "used": [], "map": {}, "peak": 0.0}
+
+## Один шаг калибровки; now — текущие оси. Возвращает true, когда всё готово.
+func _cal_step(dt: float, now: Array) -> bool:
+	var st: int = _cal["step"]
+	if st == -1:
+		_cal_l.text = tr("Поставь все стики в середину, газ тоже") + "  %d" % int(ceil(_cal["t"]))
+		_cal["t"] -= dt
+		if _cal["t"] <= 0.0:
+			_cal["base"] = now
+			_cal["step"] = 0
+		return false
+	if _cal.has("back"):
+		_cal_l.text = tr("Верни стик в середину")
+		if absf(now[_cal["back"]] - _cal["base"][_cal["back"]]) < 0.15:
+			_cal.erase("back")
+			_cal["step"] += 1
+			_cal["t"] = 0.0
+		return int(_cal["step"]) >= 4
+	_cal_l.text = tr(Rc.ASK[st])
+	var i := Rc.moved(_cal["base"], now, _cal["used"])
+	if i < 0:
+		_cal["t"] = 0.0
+		_cal["peak"] = 0.0
+		return false
+	# ждём, пока стик упрётся: ход больше не растёт
+	var d: float = now[i] - _cal["base"][i]
+	if absf(d) > absf(_cal["peak"]) + 0.01:
+		_cal["peak"] = d
+		_cal["t"] = 0.0
+	_cal["t"] += dt
+	if _cal["t"] > 0.5:
+		var mid: float = _cal["base"][i]
+		_cal["map"][Rc.CH[st]] = {"a": i, "lo": mid - _cal["peak"], "mid": mid, "hi": mid + _cal["peak"]}
+		_cal["used"].append(i)
+		_cal["back"] = i
+		_cal["peak"] = 0.0
+	return false
+
+func _cal_tick(dt: float) -> void:
+	if not is_instance_valid(_cal_l) or not _cal["d"] in Input.get_connected_joypads():
+		_cal = {}
+		return
+	if _cal_step(dt, Rc.axes(_cal["d"])):
+		var m: Dictionary = _cal["map"]
+		m["guid"] = Input.get_joy_guid(_cal["d"])
+		Game.rc = m
+		Game.save()
+		_cal = {}
+		_cal_l.text = tr("Готово, пульт настроен.")
 
 func _sheet(title: String) -> VBoxContainer:
 	if is_instance_valid(overlay):
@@ -604,6 +763,10 @@ func _flight_ui() -> void:
 	row.add_theme_constant_override("separation", 12)
 	ui.add_child(row)
 	var q := Ui.button("Закончить вылет", func() -> void: flight.ask_exit(ui))
+	_ask_dr = Ui.button("Запросить дрон", func() -> void: flight.request_drone())
+	_ask_dr.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_ask_dr.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(_ask_dr)
 	var g := Ui.button("НАДЕТЬ ОЧКИ", func() -> void: put_on(flight.goggles_on))
 	g.add_theme_font_size_override("font_size", 26)
 	g.add_theme_color_override("font_color", Color(0.07, 0.06, 0.04))
@@ -718,11 +881,15 @@ func _options() -> void:
 		Ui.button(tr("Счётчик FPS: да") if Game.show_fps else tr("Счётчик FPS: нет"), func() -> void:
 		Game.show_fps = not Game.show_fps
 		_options()))
-	v.add_child(Ui.button(tr("Язык: Русский"), func() -> void:
+	two.call(Ui.button(tr("Язык: Русский"), func() -> void:
 		Game.lang = "en" if Game.lang == "ru" else "ru"
 		Lang.apply(Game.lang)
 		_refresh()
+		_options()),
+		Ui.button(tr("Нейросеть NPC: да") if Game.ai else tr("Нейросеть NPC: нет"), func() -> void:
+		Game.ai = not Game.ai
 		_options()))
+	v.add_child(Ui.button("Пульт, геймпад, клавиатура", _controls))
 	for a in [["Звук", "volume", 0.0, 1.0], ["Голос рации", "voice", 0.0, 1.0], ["Чувствительность", "sens", 0.5, 1.6], ["Размер стиков", "stick_size", 0.7, 1.4], ["Помехи", "noise", 0.3, 1.0]]:
 		var h := HBoxContainer.new()
 		var l := Ui.label(a[0], 19)
@@ -787,12 +954,15 @@ func _launch() -> void:
 
 func _process(dt: float) -> void:
 	_t += dt
+	if not _cal.is_empty():
+		_cal_tick(dt)
 	lamp.light_energy = 1.7 + sin(_t * 37.0) * 0.03 + (0.0 if sin(_t * 0.7) < 0.985 else -0.6)
 	if not _item.is_empty() and not _moving and not _held and _spin.length() > 0.0005:
 		_spin = _spin.lerp(Vector2.ZERO, clampf(dt * 2.5, 0, 1))
 		_turn_item(_spin * dt * 45.0)
 	if flight != null and is_instance_valid(_state) and visible:
 		_state.text = flight.status()
+		_ask_dr.visible = not flight.drone.alive and flight.drones_left > 0 and not flight.ready_drone and flight._prep <= 0.0
 	if not _busy and not _moving and not rx.focused and _item.is_empty():
 		cam.position.y = 1.42 + sin(_t * 0.9) * 0.005
 		cam.rotation_degrees = Vector3(-15 + sin(_t * 0.5) * 0.25, sin(_t * 0.31) * 0.6, 0)
@@ -829,6 +999,27 @@ func _autotest() -> void:
 		if got:
 			_drop_item()
 			await get_tree().create_timer(1.0).timeout
+	for a in [["map", _big_map], ["chev", _chevron], ["ctl", _controls]]:
+		a[1].call()
+		for i in 8:
+			await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		DirAccess.make_dir_recursive_absolute("user://shots")
+		get_viewport().get_texture().get_image().save_png("user://shots/menu_%s.png" % a[0])
+	# калибровка на выдуманных осях: каналы перепутаны, тангаж перевёрнут
+	_cal = {"d": -99, "step": -1, "t": 0.0, "used": [], "map": {}, "peak": 0.0}
+	var ax := [0.02, 0.0, 0.0, 0.0, -1.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+	_cal_step(0.1, ax.duplicate())
+	for m in [[2, 0.97], [3, 1.0], [1, -0.95], [0, 1.0]]:
+		var hi := ax.duplicate()
+		hi[m[0]] = m[1]
+		for i in 8:
+			_cal_step(0.1, hi)
+		_cal_step(0.1, ax.duplicate())
+	var cm: Dictionary = _cal["map"]
+	_cal = {}
+	printerr("RADIO rc ok ", Rc.ok(cm), " ", Rc.read(cm, [0.5, -0.95, 0.97, 0.0, -1.0, 0, 0, 0, 0, 0]))
+	overlay.queue_free()
 	for p in ["main", "radio", "opts"]:
 		if p == "radio":
 			touch.call(cam.unproject_position(rx.to_global(Vector3(0, 0.13, 0))), true)

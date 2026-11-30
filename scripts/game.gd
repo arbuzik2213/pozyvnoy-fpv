@@ -81,6 +81,8 @@ var show_fps := true
 var xp := 0
 var wins := 0
 var sorties := 0
+var ai := true
+var rc := {}              # калибровка пульта
 var last_result := {}
 var autotest := ""
 
@@ -92,6 +94,8 @@ func _ready() -> void:
 		if a.begins_with("--shot="):
 			autotest = a.substr(7)
 			map = {"dusk": "ridge", "rain": "steppe", "windy": "winter"}.get(autotest, "delta")
+			if autotest.begins_with("map_"):
+				map = autotest.substr(4)
 			weather = {"dusk": "dusk", "rain": "clear", "windy": "windy"}.get(autotest, "clear")
 	apply_volume()
 	Lang.apply(lang)
@@ -119,7 +123,7 @@ func save() -> void:
 	if f:
 		f.store_string(JSON.stringify({"side": side, "brigade": brigade, "drone": drone,
 			"weather": weather, "map": map, "rf": tuner.freq, "rv": tuner.vol, "ron": tuner.on, "mode": mode, "tut": tutorial_done, "quality": quality, "volume": volume, "voice": voice, "sens": sens, "stick": stick_size, "noise": noise, "lang": lang, "fps": fps_cap, "showfps": show_fps,
-			"xp": xp, "wins": wins, "sorties": sorties}))
+			"ai": ai, "rc": rc, "xp": xp, "wins": wins, "sorties": sorties}))
 
 func load_save() -> void:
 	if not FileAccess.file_exists(SAVE):
@@ -147,6 +151,8 @@ func load_save() -> void:
 	stick_size = float(d.get("stick", 1.0))
 	noise = float(d.get("noise", 1.0))
 	lang = "en" if d.get("lang", "ru") == "en" else "ru"
+	ai = bool(d.get("ai", true))
+	rc = d["rc"] if d.get("rc") is Dictionary and Rc.ok(d["rc"]) else {}
 	xp = int(d.get("xp", 0))
 	wins = int(d.get("wins", 0))
 	sorties = int(d.get("sorties", 0))

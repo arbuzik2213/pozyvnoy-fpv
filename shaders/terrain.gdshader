@@ -35,12 +35,17 @@ void fragment() {
 	if (gm > 0.01) { d = textureGrad(dirt_a, p * 0.17, gx * 0.17, gy * 0.17).rgb; }
 	if (bm > 0.01) { s = textureGrad(soil_a, p * 0.13, gx * 0.13, gy * 0.13).rgb; }
 	float gl = dot(g, vec3(0.3, 0.55, 0.15));
-	g = mix(g, gl * mix(vec3(0.66, 0.92, 0.36), vec3(1.0, 0.98, 0.52), smoothstep(0.3, 0.8, n1)), 0.72) * 0.92;
+	// живая трава: от тёмной сочной до подсохшей, крупные и мелкие пятна
+	float n3 = vn(p * 0.006 + 31.0);
+	float n4 = vn(p * 0.9);
+	vec3 tone = mix(vec3(0.46, 0.66, 0.24), vec3(0.78, 0.74, 0.40), smoothstep(0.35, 0.9, n1 * 0.55 + n3 * 0.45));
+	gl = mix(gl, gl * gl * 2.4, 0.55);
+	g = mix(g * 0.8, gl * tone * 1.35, 0.78) * (0.80 + 0.26 * n4) * (0.86 + 0.24 * n2);
 	d = mix(vec3(dot(d, vec3(0.33))), d, 0.7);
 	// борозды пашни
 	float fur = sin((p.x * 0.8 + p.y * 0.6) * 5.2 + n2 * 1.5);
 	float far = smoothstep(90.0, 12.0, length(VERTEX));
-	s *= 0.64 + 0.07 * fur * far;
+	s *= (0.56 + 0.13 * fur * far) * (0.88 + 0.22 * n2);
 	vec3 col = mix(g, s, bm);
 	col = mix(col, d * 0.85, gm);
 	if (rm > 0.01) { col = mix(col, textureGrad(road_a, p * 0.2, gx * 0.2, gy * 0.2).rgb * (0.85 + 0.2 * n2), rm); }

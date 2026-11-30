@@ -24,6 +24,12 @@ var mine := false
 var hp := 3
 var pace := 1.0          # старики ходят медленнее
 var _foe: Person
+var boarding: Vehicle
+var kit := {}             # что несёт свой боец: bat, parts
+var helping := false
+var _inside := false
+var _out := Vector3.ZERO
+var _ord_t := 0.0
 var _look := 0.0
 var _shelter := Vector3.INF
 var _hid := 0.0
@@ -107,6 +113,7 @@ func tick(dt: float, dist: float) -> void:
 	if state == HIDE:
 		_hidden(dt, dist)
 		return
+	_ord_t = maxf(_ord_t - dt, 0.0)
 	var vis := dist < 170.0
 	if vis != near:
 		near = vis
@@ -148,6 +155,13 @@ func los(p: Vector3) -> bool:
 	return get_world_3d().direct_space_state.intersect_ray(q).is_empty()
 
 func _decide() -> void:
+	if boarding != null:
+		_board()
+		return
+	if helping:
+		state = ALERT
+		goal = flight.drone.global_position
+		return
 	if squad == null and role == "ally":
 		_patrol()
 		return
@@ -215,18 +229,52 @@ func _seek_house() -> bool:
 
 func _enter() -> void:
 	state = HIDE
-	_hid = _rng.randf_range(12, 32)
-	visible = false
+	_hid = _rng.randf_range(18, 45)
+	_out = global_position
 	near = false
+	_inside = false
+	# внутри дома у бойца есть настоящее место: через окно его видно
+	var p := Vector3.INF
+	for k in world.khr:
+		if k.position.distance_to(_shelter) < 1.0:
+			var fl := _rng.randi() % mini(k._floors, 3)
+			p = k.global_transform * Vector3((_rng.randi() % k._bays - k._bays * 0.5 + 0.5) * Khrush.BAY, fl * Khrush.FL + (0.3 if fl == 0 else 0.11), 1.6 if _rng.randf() < 0.5 else -1.6)
+	if p == Vector3.INF:
+		for s in world.shells:
+			if s.global_position.distance_to(_shelter) < 1.0:
+				p = s.global_transform * Vector3(_rng.randf_range(0.4, 1.2), 0.56, _rng.randf_range(0.2, 1.6))
+	if p != Vector3.INF:
+		global_position = p
+		_inside = true
+	visible = false
 	collision_layer = 0
 	remove_from_group("hit")
 	if _anim:
 		_anim.active = false
 
+## Дрон у дома: показать того, кто внутри.
+func _peek(on: bool) -> void:
+	if not _inside or visible == on:
+		return
+	visible = on
+	collision_layer = 8 if on else 0
+	if on:
+		add_to_group("hit")
+	else:
+		remove_from_group("hit")
+	if _anim:
+		_anim.active = on
+		_play("Crouch" if role != "civil" else "Idle")
+
 ## Сидит в доме, пока над головой гудит; потом выходит.
 func _hidden(dt: float, dist: float) -> void:
 	_hid -= dt * (1.0 if dist > 70.0 else 0.25)
+	_peek(dist < 55.0)
 	if _hid <= 0.0:
+		_peek(false)
+		if _inside:
+			global_position = _out
+		_inside = false
 		state = IDLE
 		_shelter = Vector3.INF
 		seen = 0.0
@@ -285,6 +333,87 @@ func bail(away: Vector3) -> void:
 	home_pos = goal
 	_vel = 3.0
 
+## Приказ от нейросети или местных правил.
+func order(a: String) -> void:
+	if boarding != null or helping or state == HIDE or state == DEAD:
+		return
+	match a:
+		"hide", "shelter":
+			if _shelter == Vector3.INF:
+				_seek_house()
+		"cover":
+			if state != SHOOT:
+				goal = _cover(flight.drone.global_position)
+				state = ALERT
+		"spread":
+			_run_from(flight.drone.global_position)
+		"flee":
+			_run_from(flight.hot_at(global_position))
+		"hunt":
+			var d: Vector3 = flight.drone.global_position - global_position
+			d.y = 0
+			goal = global_position + d.normalized() * minf(d.length(), 30.0)
+			state = ALERT
+			seen = maxf(seen, 0.6)
+		"work":
+			if state == IDLE and _ord_t <= 0.0 and grid < 0:
+				_ord_t = 40.0
+				_errand()
+		"push", "flank", "back":
+			if squad != null and state != SHOOT:
+				var to := squad.place - global_position
+				to.y = 0
+				var n := to.normalized()
+				var q := global_position - n * 16.0
+				if a == "push":
+					q = global_position + n * minf(16.0, maxf(to.length() - 15.0, 0.0))
+				elif a == "flank":
+					q = global_position + n.rotated(Vector3.UP, 1.1 if _rng.randf() < 0.5 else -1.1) * 16.0
+				goal = world.on(q.x, q.z)
+				state = ALERT
+
+## Дела: мирный идёт в магазин, во двор, к дому; военный к машине или к товарищу. Опасные места обходит.
+func _errand() -> void:
+	var best := Vector3.INF
+	var l: Array = []
+	if role == "civil":
+		l.append_array(world.places)
+		l.append_array(world.houses)
+	else:
+		for v: Vehicle in flight.vehicles:
+			if not v.dead and v.path.is_empty() and flat_dist(v.global_position) < 60.0:
+				l.append(v.global_position)
+		for k in 6:
+			var p: Person = flight.persons[_rng.randi() % flight.persons.size()]
+			if p != self and p.role == role and p.state != DEAD and flat_dist(p.global_position) < 50.0:
+				l.append(p.global_position)
+	var r := minf(95.0 if role == "civil" else 60.0, maxf(roam * 4.0, 30.0))
+	for k in mini(12, l.size()):
+		var q: Vector3 = l[_rng.randi() % l.size()]
+		if flat_dist(q) < r and flat_dist(q) > 6.0 and not flight.hot(q, 30.0):
+			best = q
+			break
+	if best == Vector3.INF:
+		var a := _rng.randf() * TAU
+		best = home_pos + Vector3(cos(a), 0, sin(a)) * _rng.randf_range(3, roam)
+	else:
+		var w := global_position - best
+		w.y = 0
+		best += w.normalized() * (7.5 if role == "civil" else 3.2)
+	goal = world.on(best.x, best.z)
+	state = WALK
+
+## Идёт к машине и садится.
+func _board() -> void:
+	if not is_instance_valid(boarding) or boarding.dead or boarding.path.size() > 0:
+		boarding = null
+		state = IDLE
+		return
+	state = ALERT
+	goal = boarding.global_position
+	if flat_dist(goal) < maxf(boarding._size.x, boarding._size.z) * 0.5 + 1.6:
+		flight.seated(self, boarding)
+
 func radio(from: Vector3) -> void:
 	if state != DEAD and global_position.distance_to(from) < 130.0:
 		seen = maxf(seen, 0.7)
@@ -298,15 +427,13 @@ func _patrol() -> void:
 		if _wait <= 0.0 and grid >= 0:
 			_walk_next()
 		elif _wait <= 0.0:
-			var a := _rng.randf() * TAU
-			goal = home_pos + Vector3(cos(a), 0, sin(a)) * _rng.randf_range(3, roam)
-			state = WALK
+			_errand()
 	elif flat_dist(goal) < 1.2:
 		if grid >= 0 and _rng.randf() < 0.8:
 			_walk_next()
 		else:
 			state = IDLE
-			_wait = _rng.randf_range(2, 9)
+			_wait = _rng.randf_range(3, 14)
 
 ## Следующий перекрёсток: по тротуару, без разворота на месте.
 var _prev := -1
@@ -315,6 +442,10 @@ func _walk_next() -> void:
 	if l.size() > 1:
 		l.erase(_prev)
 	var n: int = l[_rng.randi() % l.size()]
+	# туда, где недавно рвалось, не идут
+	for k: int in l:
+		if flight.hot(world.on(world.nodes[n].x, world.nodes[n].y), 45.0):
+			n = k
 	var a: Vector2 = world.nodes[grid]
 	var b: Vector2 = world.nodes[n]
 	_prev = grid
@@ -435,7 +566,7 @@ func die() -> void:
 	if state == DEAD:
 		return
 	if state == HIDE:
-		visible = false
+		visible = _inside and visible
 	state = DEAD
 	collision_layer = 0
 	remove_from_group("hit")

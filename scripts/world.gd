@@ -80,6 +80,7 @@ func build(rain: float) -> void:
 	_make_town()
 	_make_farm()
 	_make_poles()
+	make_routes()
 	_merge()
 	_lap("builds")
 	_make_trees()
@@ -379,12 +380,15 @@ func is_free(p: Vector2) -> bool:
 	return true
 
 var _tb := {}
-var _ts: BoxShape3D
-## Стволы одного квадрата висят на одном теле: вместо тысяч узлов десятки.
-func _trunk(p: Vector3) -> void:
-	if _ts == null:
-		_ts = BoxShape3D.new()
-		_ts.size = Vector3(0.4, 6.5, 0.4)
+var _ts := {}
+## Стволы одного квадрата висят на одном теле. Толщина и высота по модели дерева.
+func _trunk(p: Vector3, r: float, l: float) -> void:
+	var sk := Vector2i(int(r * 20.0), int(l * 2.0))
+	if not _ts.has(sk):
+		var cy := CylinderShape3D.new()
+		cy.radius = maxf(sk.x / 20.0, 0.1)
+		cy.height = maxf(sk.y / 2.0, 1.0)
+		_ts[sk] = cy
 	var c := Vector2i(floori(p.x / 128.0), floori(p.z / 128.0))
 	if not _tb.has(c):
 		var b := StaticBody3D.new()
@@ -392,8 +396,56 @@ func _trunk(p: Vector3) -> void:
 		add_child(b)
 		_tb[c] = b
 	var id: int = _tb[c].create_shape_owner(_tb[c])
-	_tb[c].shape_owner_set_transform(id, Transform3D(Basis.IDENTITY, p))
-	_tb[c].shape_owner_add_shape(id, _ts)
+	_tb[c].shape_owner_set_transform(id, Transform3D(Basis.IDENTITY, p + Vector3(0, l * 0.5 - 0.3, 0)))
+	_tb[c].shape_owner_add_shape(id, _ts[sk])
+
+## Насколько густа листва в точке: 0 снаружи, 1 в середине кроны.
+func foliage(p: Vector3) -> float:
+	var best := 0.0
+	var c := Vector2i(floori(p.x / 16.0), floori(p.z / 16.0))
+	for x in range(c.x - 1, c.x + 2):
+		for z in range(c.y - 1, c.y + 2):
+			for q: Array in crowns.get(Vector2i(x, z), []):
+				var d: Vector3 = (p - q[0]) / q[1]
+				best = maxf(best, 1.0 - d.length())
+	return best
+
+var _sh_t := 0
+## Точные стены включаются только у домов рядом с дроном, по несколько за кадр.
+func near_shells(p: Vector3) -> void:
+	for i in mini(24, shells.size()):
+		_sh_t = (_sh_t + 1) % shells.size()
+		var s := shells[_sh_t]
+		s.detail(s.global_position.distance_to(p) < s.reach + (12.0 if s.fine else 0.0))
+
+## Перекрёстки: точки разных дорог ближе девяти метров.
+func make_routes() -> void:
+	for r in roads:
+		routes.append(r)
+	for st in streets:
+		var o := PackedVector2Array()
+		var n := int(st[0].distance_to(st[2]) / 14.0)
+		for i in n + 1:
+			o.append(st[0].lerp(st[2], float(i) / n))
+		routes.append(o)
+	var cell := {}
+	for r in routes.size():
+		for i in routes[r].size():
+			var k := Vector2i((routes[r][i] / 12.0).floor())
+			if not cell.has(k):
+				cell[k] = []
+			cell[k].append([r, i])
+	for r in routes.size():
+		for i in routes[r].size():
+			var k := Vector2i((routes[r][i] / 12.0).floor())
+			for x in range(-1, 2):
+				for z in range(-1, 2):
+					for q: Array in cell.get(k + Vector2i(x, z), []):
+						if q[0] != r and routes[q[0]][q[1]].distance_to(routes[r][i]) < 9.0:
+							var key := Vector2i(r, i)
+							if not junc.has(key):
+								junc[key] = []
+							junc[key].append(q)
 
 ## Статичная коробка столкновений.
 func solid(pos: Vector3, size: Vector3, yaw := 0.0) -> void:
@@ -420,6 +472,12 @@ func low(x: float, z: float, hx: float, hz: float, yaw: float) -> float:
 const HOUSES := ["house_old", "house_scan", "house_wood"]
 var _hi := 0
 var houses: Array[Vector3] = []
+var shells: Array[Shell] = []
+var khr: Array[Khrush] = []
+var places: Array[Vector3] = []          # магазины, лавки, дворы: сюда ходят по делам
+var crowns := {}                          # кроны деревьев по клеткам 16 м
+var routes: Array[PackedVector2Array] = []
+var junc := {}                            # перекрёстки дорог
 func put_solid(model: String, x: float, z: float, yaw := 0.0, sc := 1.0, shrink := 0.85) -> void:
 	if model in HOUSES:
 		# сельские дома: двенадцать своих детальных вариантов
@@ -447,6 +505,16 @@ func put_solid(model: String, x: float, z: float, yaw := 0.0, sc := 1.0, shrink 
 	_inst[model].append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * sc), pos))
 	if model.begins_with("khata"):
 		houses.append(pos)
+		var sh := Shell.new()
+		sh.boxes = House.cols[int(model.get_slice("_", 1))]
+		sh.coarse = [[a.get_center() * sc, s]]
+		sh.position = pos
+		sh.rotation.y = yaw
+		sh.reach = 34.0
+		add_child(sh)
+		shells.append(sh)
+		block(x, z, maxf(s.x, s.z) * 0.6)
+		return
 	solid(pos + Basis(Vector3.UP, yaw) * (a.get_center() * sc), s, yaw)
 	block(x, z, maxf(s.x, s.z) * 0.6)
 
@@ -539,7 +607,7 @@ func _merge() -> void:
 	_bake.clear()
 
 func _collect(n: Node, top: Node) -> void:
-	if n is Khrush or n.has_meta("keep"):
+	if n is Khrush or n is Shell or n.has_meta("keep"):
 		return
 	for c in n.get_children():
 		_collect(c, top)
@@ -785,8 +853,8 @@ func _trench(a: Vector2, b: Vector2) -> void:
 		prev = p
 
 func _make_farm() -> void:
-	for a in [[-120, 330], [420, 130], [-680, 60], [300, -420], [-100, -350], [820, 80], [-600, -120], [120, 480], [-560, 480], [-250, 620], [800, -260], [-160, -880], [520, 250], [-900, 80]]:
-		for i in 7:
+	for a in [[-120, 330], [420, 130], [-680, 60], [300, -420], [-100, -350], [820, 80], [-600, -120], [120, 480], [-560, 480], [-250, 620], [800, -260], [-160, -880], [520, 250], [-900, 80], [-700, 620], [-420, 780], [-150, 160], [180, 560], [700, 330], [880, 420], [740, -60], [560, -80], [140, -330], [-330, -820], [-820, -520], [420, -880], [-60, 860], [620, 820]]:
+		for i in 9:
 			var p := m2(a[0], a[1]) + Vector2.from_angle(i * 2.2) * (16.0 + i * 6.5)
 			if not on_road(p):
 				put_solid(["house_old", "house_scan", "house_wood", "house_wood"][(i + int(absf(a[0]))) % 4], p.x, p.y, i * 1.4)
@@ -795,8 +863,8 @@ func _make_farm() -> void:
 		var fp := m2(a[0], a[1])
 		put("crate", fp.x + 6.0, fp.y + 4.0, 0.7)
 	for r in roads:
-		for i in range(12, r.size() - 12, 9):
-			if rng.randf() < 0.45:
+		for i in range(10, r.size() - 10, 4):
+			if rng.randf() < 0.40:
 				continue
 			var nrm := (r[i + 1] - r[i]).normalized().orthogonal() * (20.0 if rng.randf() < 0.5 else -20.0)
 			var p := r[i] + nrm
@@ -866,6 +934,8 @@ func _panel(p: Vector2, d: Vector2, floors: int, bays: int, dmg: float) -> bool:
 		var c := p + d * half * q
 		block(c.x, c.y, 13)
 	blocks.append(b.position)
+	khr.append(b)
+	shells.append(b.shell)
 	return true
 
 ## Город: кварталы хрущёвок по сетке улиц, между ними дворы с площадками, лавками, гаражами.
@@ -889,6 +959,16 @@ func _make_city() -> void:
 	for i in 9:
 		_shop(city + d * (-270.0 + i * 66.0) + s * (13.5 if i % 2 == 0 else -13.5), d if i % 2 == 0 else -d, i)
 	_street_stuff(d)
+	# машины у тротуаров
+	for st in streets:
+		var dd := (st[2] - st[0]).normalized()
+		var t := 22.0
+		while t < st[0].distance_to(st[2]) - 20.0:
+			var e := 1.0 if rng.randf() < 0.5 else -1.0
+			var q := st[0] + dd * t + dd.orthogonal() * e * 8.6
+			if rng.randf() < 0.5 and is_free(q) and not on_road(q):
+				put_solid(["lada", "vaz", "covered_car", "pickup_red"][rng.randi() % 4], q.x, q.y, -dd.angle() + PI * 0.5 + rng.randf_range(-0.06, 0.06))
+			t += rng.randf_range(16, 34)
 	put_solid("ruin_wall", city.x + s.x * 160.0, city.y + s.y * 160.0, 0.4)
 
 ## Городок: двух- и трёхэтажки у дороги, по краям частные дома.
@@ -938,6 +1018,8 @@ func _yard(c: Vector2, d: Vector2) -> void:
 		_part(on(p.x + s.x * 0.2, p.y + s.y * 0.2, 0.72), Vector3(1.7, 0.4, 0.05), wood, yaw)
 		for e in [-0.7, 0.7]:
 			_part(on(p.x + d.x * e, p.y + d.y * e, 0.2), Vector3(0.1, 0.4, 0.38), conc, yaw)
+	places.append(o)
+	places.append(on(c.x + s.x * 7.0, c.y + s.y * 7.0))
 	# гаражи в ряд
 	for k in 5:
 		var p := c + d * (-30.0 + k * 3.6) - s * 4.0
@@ -964,7 +1046,7 @@ func _shop(p: Vector2, d: Vector2, k: int) -> void:
 	var wall := Mats.world("grey_plaster_02", 2.4, [Color(0.9, 0.88, 0.8), Color(0.78, 0.84, 0.82), Color(0.88, 0.78, 0.66)][k % 3])
 	var sign_: Color = [Color(0.62, 0.12, 0.08), Color(0.08, 0.32, 0.20), Color(0.10, 0.22, 0.50), Color(0.72, 0.50, 0.08)][k % 4]
 	_part(o + Vector3(0, 0.6, 0), Vector3(10.0, 6.4, 7.0), wall, yaw)
-	_part(o + Vector3(0, 3.85, 0), Vector3(10.6, 0.25, 7.6), Mats.world("preconcrete_wall_001", 2.4, Color(0.6, 0.58, 0.55)), yaw)
+	_part(o + Vector3(0, 3.85, 0), Vector3(10.6, 0.25, 7.6), Mats.world("concrete_wall_006", 2.4, Color(0.52, 0.52, 0.51)), yaw)
 	_part(o + bs * Vector3(0, 3.15, 3.6), Vector3(8.6, 0.8, 0.16), Mats.flat(sign_, 0.6), yaw)
 	_part(o + bs * Vector3(-1.6, 1.45, 3.52), Vector3(5.2, 1.9, 0.06), Mats.flat(Color(0.05, 0.065, 0.075), 0.1), yaw)
 	for e in [-4.2, -1.6, 1.0]:
@@ -973,6 +1055,8 @@ func _shop(p: Vector2, d: Vector2, k: int) -> void:
 	_part(o + bs * Vector3(0, 2.62, 4.1), Vector3(9.0, 0.08, 1.3), Mats.flat(sign_ * 0.7, 0.7), yaw, Vector3(0.16, 0, 0))
 	solid(o + Vector3(0, 1.9, 0), Vector3(10, 3.8, 7), yaw)
 	block(p.x, p.y, 7)
+	var dp := p + Vector2(bs.z.x, bs.z.z) * 5.5
+	places.append(on(dp.x, dp.y))
 
 ## Фонари, бордюры с деревьями, остановки, урны вдоль улиц.
 func _street_stuff(_d: Vector2) -> void:
@@ -983,7 +1067,7 @@ func _street_stuff(_d: Vector2) -> void:
 		var n := dir.orthogonal()
 		var l := st[0].distance_to(st[2])
 		# тротуары с бордюром, разорваны на перекрёстках
-		var slab := Mats.world("preconcrete_wall_001", 2.0, Color(0.74, 0.73, 0.70))
+		var slab := Mats.world("concrete_wall_006", 2.0, Color(0.56, 0.56, 0.55))
 		var curb := Mats.flat(Color(0.48, 0.47, 0.44))
 		var tt := 4.0
 		while tt < l - 4.0:
@@ -1122,4 +1206,12 @@ func _make_trees() -> void:
 func _tree(k: String, p: Vector2) -> void:
 	var s := rng.randf_range(0.75, 1.25)
 	put(k, p.x, p.y, rng.randf() * TAU, s, 0.15)
-	_trunk(on(p.x, p.y, 3.0))
+	var a := Mats.aabb(k).size * s
+	var o := on(p.x, p.y)
+	var pine := k.begins_with("pine")
+	_trunk(o, 0.17 * s, a.y * (0.8 if pine else 0.7))
+	var lo := a.y * (0.14 if pine else 0.30)
+	var cc := Vector2i(floori(p.x / 16.0), floori(p.y / 16.0))
+	if not crowns.has(cc):
+		crowns[cc] = []
+	crowns[cc].append([o + Vector3(0, (a.y + lo) * 0.5, 0), Vector3(a.x * 0.44, (a.y - lo) * 0.52, a.z * 0.44)])

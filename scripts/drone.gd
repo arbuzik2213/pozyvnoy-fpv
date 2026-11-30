@@ -4,6 +4,8 @@ extends RigidBody3D
 ## просадка батареи, квадратичное сопротивление, ветер, прокваш и эффект земли.
 
 signal bumped(hard: bool)
+signal rustle(k: float)
+signal tangled
 signal part_lost(part: String)
 signal crashed(hit: Object, speed: float, pos: Vector3)
 
@@ -40,6 +42,14 @@ var _arm := 0.15
 var _in := Vector3.ONE
 var _hold_alt := NAN
 var _last_vel := Vector3.ZERO
+var world: World
+var leaf := 0.0          # густота листвы вокруг
+var stuck := false       # запутался в ветках
+var _in_leaf := 0.0
+var _pull := 0.0
+var _free_t := 0.0
+var _anchor := Vector3.ZERO
+var _imp := 0.0          # скорость сближения с препятствием по нормали
 
 func setup(s: Dictionary, w: Wind, cap: float) -> void:
 	spec = s
@@ -65,7 +75,53 @@ func setup(s: Dictionary, w: Wind, cap: float) -> void:
 	c.shape = b
 	add_child(c)
 	volts = 4.2 * float(s["cells"])
+	var pm := PhysicsMaterial.new()
+	pm.friction = 0.35
+	pm.bounce = 0.22
+	physics_material_override = pm
 	body_entered.connect(_on_hit)
+
+## Чиркнул вдоль стены или влепился в лоб: считаем только скорость поперёк поверхности.
+func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
+	_imp = 0.0
+	for i in state.get_contact_count():
+		_imp = maxf(_imp, -_last_vel.dot(state.get_contact_local_normal(i)))
+
+## Листва: тормозит, качает, шуршит. Медленно залез в гущу: винты цепляются за ветки.
+func _leaves(dt: float) -> void:
+	_free_t = maxf(_free_t - dt, 0.0)
+	if world == null or not alive:
+		return
+	leaf = world.foliage(global_position)
+	if leaf <= 0.0:
+		_in_leaf = 0.0
+		stuck = false
+		return
+	var v := linear_velocity.length()
+	_in_leaf += dt
+	var k := smoothstep(0.0, 0.6, leaf)
+	apply_central_force(-linear_velocity * mass * k * (0.5 + 0.10 * v))
+	apply_torque(Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * mass * _arm * k * minf(v, 9.0) * 0.16)
+	if v > 1.0 and randf() < dt * 7.0:
+		_shake_t = maxf(_shake_t, 0.12 * k)
+		rustle.emit(k * clampf(v / 10.0, 0.2, 1.0))
+	if v > 13.0 and leaf > 0.4 and randf() < dt * 0.9:
+		lose_part()
+	if not stuck and _free_t <= 0.0 and _in_leaf > 0.9 and leaf > 0.42 and v < 1.6 and armed:
+		stuck = true
+		_pull = 0.0
+		_anchor = global_position
+		tangled.emit()
+	if stuck:
+		apply_central_force(((_anchor - global_position) * 14.0 - linear_velocity * 5.0) * mass)
+		# вырваться: держать любой стик сильно отклонённым
+		var eff := maxf(Vector2(stick.x, stick.y).length(), absf(stick.w - 0.5) * 2.0)
+		_pull = _pull + dt if eff > 0.65 else maxf(_pull - dt, 0.0)
+		if _pull > 1.1:
+			stuck = false
+			_free_t = 3.5
+			if randf() < 0.25 and parts["prop"]:
+				lose_part()
 
 func battery_left() -> float:
 	return clampf(1.0 - used_mah / (float(spec["cap"]) * cap_mult), 0.0, 1.0)
@@ -90,6 +146,7 @@ func _physics_process(dt: float) -> void:
 	_hit_cd = maxf(_hit_cd - dt, 0.0)
 	_shake_t = maxf(_shake_t - dt, 0.0)
 	_battery(dt)
+	_leaves(dt)
 	var tau: float = spec["tau"]
 	var twr: float = spec["twr"]
 	var b := global_transform.basis
@@ -236,7 +293,8 @@ func _on_hit(o: Node) -> void:
 	if spec["kind"] == "strike" and parts["charge"] and sp > 2.0 and o.is_in_group("hit"):
 		die(o)
 		return
-	var k := maxf(dv, sp * 0.55)
+	# по нормали, если контакт известен: вскользь почти безопасно
+	var k := _imp + minf(dv, 4.0) * 0.15 if _imp > 0.0 else maxf(dv, sp * 0.55)
 	if k > 9.0:
 		die(o)
 		return
@@ -245,7 +303,8 @@ func _on_hit(o: Node) -> void:
 	_hit_cd = 0.35
 	var w := clampf(k * 0.11, 0.1, 0.9)
 	apply_torque_impulse(Vector3(randf_range(-1, 1), randf_range(-0.6, 0.6), randf_range(-1, 1)).normalized() * w * 0.05 * mass)
-	apply_central_impulse(-_last_vel.normalized() * minf(sp, 4.0) * 0.25 * mass)
+	if _imp <= 0.0:
+		apply_central_impulse(-_last_vel.normalized() * minf(sp, 4.0) * 0.25 * mass)
 	_shake_t = clampf(k * 0.09, 0.15, 0.7)
 	bumped.emit(k > 3.6)
 	if k > 3.6:
@@ -268,6 +327,7 @@ func lose_part() -> void:
 
 ## Посадка дома: батарея, винты, антенна, камера, заряд.
 func repair() -> bool:
+	stuck = false
 	var need := used_mah > 60.0
 	for i in 4:
 		need = need or health[i] < 1.0

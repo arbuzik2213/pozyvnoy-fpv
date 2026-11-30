@@ -7,10 +7,15 @@ var _st := {}
 var _r := RandomNumberGenerator.new()
 
 var _far := false
+static var cols := {}       # вариант -> коробки столкновений
+var _boxes: Array = []
 static func make(seed_: int, far := false) -> ArrayMesh:
 	var h := House.new()
 	h._far = far
-	return h._build(seed_)
+	var m := h._build(seed_)
+	if not far:
+		cols[seed_] = h._boxes
+	return m
 
 func _s(k: String) -> SurfaceTool:
 	if not _st.has(k):
@@ -29,8 +34,10 @@ func _quad(k: String, a: Vector3, b: Vector3, c: Vector3, d: Vector3) -> void:
 
 func _box(k: String, p: Vector3, s: Vector3, b := Basis.IDENTITY) -> void:
 	# издалека рисуются только крупные части
-	if _far and (k in ["frame", "trim", "shut", "wood", "metal", "floor"] or s.length() < 1.6):
+	if _far and (k in ["inner", "shelf", "frame", "trim", "shut", "wood", "metal", "floor"] or s.length() < 1.6):
 		return
+	if not k in ["frame", "trim", "metal", "dark", "shut"]:
+		_boxes.append([p, s, b])
 	var e := s * 0.5
 	for ax in 3:
 		for sg: float in [-1.0, 1.0]:
@@ -56,17 +63,22 @@ func _wall(o: Vector3, dir: Vector3, out: Vector3, l: float, h: float, holes: Ar
 		_box("wall", o + dir * q[0] + Vector3(0, h - top * 0.5, 0), Vector3(q[1], top, 0.32), b)
 		var c: Vector3 = o + dir * q[0] + Vector3(0, q[2] + q[3] * 0.5, 0)
 		if q[4] == "door":
-			_box("wood", c - out * 0.02, Vector3(q[1], q[3], 0.06), b)
+			# половина дверей распахнута внутрь
+			if _r.randf() < 0.55:
+				_box("wood", c - dir * (q[1] * 0.5) - out * (q[1] * 0.5 + 0.1), Vector3(0.06, q[3], q[1]), b)
+			else:
+				_box("wood", c - out * 0.02, Vector3(q[1], q[3], 0.06), b)
 			_box("frame", c + out * 0.13 + Vector3(0, q[3] * 0.5 + 0.05, 0), Vector3(q[1] + 0.24, 0.12, 0.1), b)
 			for sx: float in [-0.5, 0.5]:
 				_box("frame", c + out * 0.13 + dir * (sx * (q[1] + 0.12)), Vector3(0.12, q[3], 0.1), b)
 			_box("frame", c + out * 0.03 + dir * q[1] * 0.36, Vector3(0.04, 0.16, 0.05), b)
 		else:
-			var broken := _r.randf() < dmg
-			_box("dark" if broken else "glass", c - out * 0.07, Vector3(q[1], q[3], 0.02), b)
-			for sx: float in [-0.5, 0.0, 0.5]:
+			var broken := _r.randf() < maxf(dmg, 0.3)
+			if not broken or _far:
+				_box("dark" if broken else "glass", c - out * 0.07, Vector3(q[1], q[3], 0.04), b)
+			for sx: float in ([-0.5, 0.5] if broken else [-0.5, 0.0, 0.5]):
 				_box("frame", c - out * 0.03 + dir * sx * (q[1] - 0.06), Vector3(0.06, q[3], 0.06), b)
-			for sy: float in [-0.5, 0.18, 0.5]:
+			for sy: float in ([-0.5, 0.5] if broken else [-0.5, 0.18, 0.5]):
 				_box("frame", c - out * 0.03 + Vector3(0, sy * (q[3] - 0.06), 0), Vector3(q[1], 0.06, 0.06), b)
 			# наличник и подоконник
 			for sx: float in [-0.5, 0.5]:
@@ -91,6 +103,14 @@ func _build(seed_: int) -> ArrayMesh:
 	var hd := d * 0.5
 	_box("stone", Vector3(0, base * 0.5 - 1.75, 0), Vector3(w + 0.3, base + 3.5, d + 0.3))
 	_box("floor", Vector3(0, base + 0.02, 0), Vector3(w - 0.2, 0.06, d - 0.2))
+	# внутри: перегородка с проёмом, стол, кровать, шкаф
+	_box("inner", Vector3(-w * 0.08, base + h * 0.5, -d * 0.31), Vector3(0.16, h, d * 0.36))
+	_box("inner", Vector3(-w * 0.08, base + h * 0.5, d * 0.31), Vector3(0.16, h, d * 0.36))
+	_box("floor", Vector3(0, base + minf(h, 3.1) + 0.02, 0), Vector3(w - 0.2, 0.06, d - 0.2))
+	_box("shelf", Vector3(w * 0.22, base + 0.75, -d * 0.2), Vector3(1.3, 0.06, 0.8))
+	_box("shelf", Vector3(w * 0.22, base + 0.37, -d * 0.2), Vector3(0.12, 0.72, 0.5))
+	_box("shelf", Vector3(-w * 0.36, base + 0.25, -d * 0.2), Vector3(0.95, 0.45, 2.0))
+	_box("shelf", Vector3(-w * 0.14, base + 0.95, d * 0.34), Vector3(0.5, 1.9, 1.1))
 	var wins := func(l: float, n: int, door: bool) -> Array:
 		var a := []
 		for fl in 1:
@@ -173,7 +193,7 @@ func _commit(k: int) -> ArrayMesh:
 	var trims := [Color(0.86, 0.85, 0.80), Color(0.30, 0.45, 0.55), Color(0.42, 0.52, 0.36), Color(0.80, 0.76, 0.66)]
 	var wall: Material = walls[k % walls.size()]
 	var mats := {"wall": wall, "gable": Mats.world("brown_planks_03", 1.3, Color(0.78, 0.70, 0.60)) if k % 2 == 0 else wall, "roof": roofs[(k / 2) % roofs.size()], "ridge": Mats.flat(Color(0.30, 0.22, 0.18)),
-		"stone": Mats.world("concrete_wall_006", 2.0, Color(0.70, 0.67, 0.62)), "wood": Mats.world("brown_planks_03", 1.1, Color(0.62, 0.52, 0.42)), "frame": Mats.flat(Color(0.82, 0.81, 0.77), 0.7), "trim": Mats.flat(trims[k % trims.size()], 0.8),
+		"stone": Mats.world("concrete_wall_006", 2.0, Color(0.70, 0.67, 0.62)), "inner": Mats.world("damaged_plaster", 2.4, Color(0.72, 0.68, 0.60)), "shelf": Mats.world("brown_planks_03", 1.1, Color(0.52, 0.42, 0.33)), "wood": Mats.world("brown_planks_03", 1.1, Color(0.62, 0.52, 0.42)), "frame": Mats.flat(Color(0.82, 0.81, 0.77), 0.7), "trim": Mats.flat(trims[k % trims.size()], 0.8),
 		"shut": Mats.flat(trims[(k + 1) % trims.size()] * 0.8, 0.85), "glass": glass, "dark": Mats.flat(Color(0.012, 0.012, 0.012)), "floor": Mats.world("brown_planks_03", 1.4), "brick": Mats.world("brick_wall_006", 1.4, Color(0.62, 0.42, 0.36)), "metal": Mats.flat(Color(0.35, 0.36, 0.36), 0.5)}
 	var m := ArrayMesh.new()
 	for key in _st:
