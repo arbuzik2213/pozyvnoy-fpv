@@ -64,12 +64,12 @@ void fragment() {
 	if (rm > 0.01) { col = mix(col, textureGrad(road_a, p * 0.2, gx * 0.2, gy * 0.2).rgb * (1.15 + 0.55 * n2) * (0.92 + 0.16 * n4), rm); }
 	// засохшая трава вперемешку с зелёной: настоящая текстура вместо заливки
 	float dm = clamp(smoothstep(0.52, 0.85, n1 * 0.6 + n4 * 0.4) * 0.55 + dry * 0.6, 0.0, 0.9) * (1.0 - bm) * (1.0 - gm) * (1.0 - rm) * (1.0 - in_f * 0.7);
-	if (dm > 0.02) { col = mix(col, textureGrad(dry_a, p * 0.19, gx * 0.19, gy * 0.19).rgb * vec3(0.72, 0.76, 0.58), dm); }
+	if (dm > 0.02) { col = mix(col, textureGrad(dry_a, p * 0.19, gx * 0.19, gy * 0.19).rgb * vec3(0.50, 0.50, 0.40), dm); }
 	float burn = smoothstep(0.3, 0.8, m.a + (n2 - 0.5) * 0.4);
 	col *= mix(1.0, 0.28, burn);
 	col = mix(col, dot(col, vec3(0.3, 0.55, 0.15)) * vec3(1.25, 1.05, 0.68), dry * (1.0 - rm) * 0.75);
 	float sn = snow * clamp(1.0 - rm * (0.55 + 0.45 * n2) - gm * 0.45 - burn * 0.8, 0.0, 1.0) * (0.82 + 0.18 * n1);
-	col = mix(col, vec3(0.60, 0.63, 0.68) * (0.90 + 0.12 * n2), sn);
+	col = mix(col, vec3(0.44, 0.47, 0.52) * (0.90 + 0.12 * n2), sn);
 	float puddle = wet * smoothstep(0.62, 0.75, n2 * 0.6 + n1 * 0.4) * clamp(gm + rm, 0.0, 1.0);
 	col *= mix(1.0, 0.72, wet);
 	// тени облаков медленно идут по земле

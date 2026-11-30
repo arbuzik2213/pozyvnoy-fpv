@@ -247,7 +247,7 @@ func _crew() -> void:
 					a.bone_name = s.get_bone_name(i)
 					var hs := Mats.scene("headset")
 					var bi := s.get_bone_global_rest(i).basis.inverse().orthonormalized()
-					hs.transform = Transform3D((bi * Basis(Vector3.UP, PI)).scaled(Vector3.ONE * 0.92), bi * Vector3(0, 0.02, 0.075))
+					hs.transform = Transform3D(bi.scaled(Vector3.ONE * 0.95), bi * Vector3(0, 0.005, 0.105))
 					a.add_child(hs)
 					break
 		_remote(Vector3(0, 0.90, -0.36), PI, 0.95, r)
@@ -264,7 +264,7 @@ func _crew() -> void:
 		l.pixel_size = 0.0016
 		l.outline_size = 10
 		l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		l.position = Vector3(0, 1.62, 0)
+		l.position = Vector3(0.42 if c[1] < 0 else -0.42, 1.30, -0.1)
 		l.modulate = Color(0.95, 0.9, 0.75)
 		r.add_child(l)
 		_mates.append(l)
@@ -544,6 +544,9 @@ func _card(row: HBoxContainer, id: String, title: String) -> void:
 		_photo = TextureRect.new()
 		_photo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		_corner(_photo, p, _big_map)
+		_photo.offset_left = -52
+		_photo.offset_top = 62
+		_photo.offset_bottom = 108
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var h := HBoxContainer.new()
 	h.anchor_top = 1
@@ -1073,7 +1076,7 @@ func _options() -> void:
 		sl.step = 0.05
 		sl.value = Game.get(a[1])
 		sl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		sl.custom_minimum_size = Vector2(0, 32)
+		sl.custom_minimum_size = Vector2(0, 26)
 		sl.add_theme_stylebox_override("slider", Ui.box(Color(0.2, 0.2, 0.17), Ui.LINE, 0, 8))
 		sl.add_theme_stylebox_override("grabber_area", Ui.box(Ui.ACC, Ui.ACC, 0, 8))
 		sl.add_theme_stylebox_override("grabber_area_highlight", Ui.box(Ui.ACC, Ui.ACC, 0, 8))
