@@ -99,6 +99,8 @@ func _ready() -> void:
 			autotest = a.substr(7)
 			lang = "ru"
 			map = {"dusk": "ridge", "rain": "steppe", "windy": "winter"}.get(autotest, "delta")
+			if autotest == "soak_ru":
+				side = "ru"
 			if autotest.begins_with("map_"):
 				map = autotest.substr(4)
 			weather = {"dusk": "dusk", "rain": "clear", "windy": "windy"}.get(autotest, "clear")

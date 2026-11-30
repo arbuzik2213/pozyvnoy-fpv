@@ -2457,8 +2457,71 @@ func _test_12() -> void:
 	osd.visible = false
 	_spawn_drone()
 
+## Долгая игра бота: настоящий цикл, случайные команды, все борта. Ищет ошибки и утечки.
+func _soak() -> void:
+	set_process(true)
+	sticks.set_process(false)
+	var rg := RandomNumberGenerator.new()
+	rg.seed = 11
+	var n0 := 0
+	var storm: bool = Game.autotest.begins_with("soak_storm")
+	get_viewport().scaling_3d_scale = 0.25
+	if storm:
+		be_trooper()
+	var t0 := Time.get_ticks_msec()
+	var step := 0
+	var did := {}
+	while Time.get_ticks_msec() - t0 < 330000 and not ended:
+		step += 1
+		await get_tree().create_timer(0.35).timeout
+		if step == 40:
+			n0 = int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT))
+		if storm:
+			me.mv = Vector2(rg.randf_range(-1, 1), rg.randf_range(-1, 0.3))
+			me.look(Vector2(rg.randf_range(-0.6, 0.6), rg.randf_range(-0.2, 0.2)))
+			me.firing = rg.randf() < 0.4
+			me.lives = 5
+			if rg.randf() < 0.2:
+				var a: String = ["aim", "reload", "nade", "crouch", "map", "radio"][rg.randi() % 6]
+				did[a] = int(did.get(a, 0)) + 1
+				me.act(a, true)
+			if rg.randf() < 0.1:
+				comms.say(["вперёд", "за мной", "в дом", "гранату", "нужна поддержка", "отходим", "где враг", "как дела"][rg.randi() % 8])
+		else:
+			drones_left = maxi(drones_left, 6)
+			sticks.out = Vector4(rg.randf_range(-0.6, 0.6), rg.randf_range(0.0, 1.0), rg.randf_range(-0.5, 0.5), rg.randf_range(0.4, 0.7))
+			if not drone.alive and not off and not _busy_g:
+				goggles_off()
+			elif off and not drone.alive and not ready_drone:
+				request_drone(Game.DRONES.keys()[rg.randi() % Game.DRONES.size()])
+			elif off and ready_drone and not _desk._busy:
+				_desk.put_on(goggles_on)
+			elif not off and drone.alive and not drone.armed:
+				drone.takeoff()
+				_take.visible = false
+			if rg.randf() < 0.12:
+				var a: String = ["map", "radio", "mode", "act", "zoom", "goggles"][rg.randi() % 6]
+				did[a] = int(did.get(a, 0)) + 1
+				_do(a)
+			if off and drone.alive and not _desk._busy and rg.randf() < 0.1:
+				_desk.put_on(goggles_on)
+			if rg.randf() < 0.05:
+				comms.say(["где РЭБ", "дай цель", "арта", "где штурм", "запрашиваю борт нить", "вперёд"][rg.randi() % 6])
+		if rg.randf() < 0.06:
+			for p in persons:
+				if p.role == "soldier" and p.state != Person.DEAD:
+					_explode(p.global_position, 0.8, null, Vector3.DOWN)
+					break
+		if step % 120 == 0:
+			printerr("PHYS soak ", (Time.get_ticks_msec() - t0) / 1000, "s nodes ", Performance.get_monitor(Performance.OBJECT_NODE_COUNT), " orphans ", Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT), " mem ", int(Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0), " ppl ", persons.size(), " veh ", vehicles.size(), " kills ", kills, " wins ", assault.wins, " off ", off, " kind ", _spec_id)
+	printerr("PHYS soak done steps ", step, " ended ", ended, " nodes ", n0, " -> ", Performance.get_monitor(Performance.OBJECT_NODE_COUNT), " did ", did)
+	get_tree().quit()
+
 func _autotest() -> void:
 	set_process(false)
+	if Game.autotest.begins_with("soak"):
+		await _soak()
+		return
 	if Game.autotest.begins_with("map_"):
 		await _photo(Game.autotest)
 		return
