@@ -215,9 +215,9 @@ func _commit() -> void:
 	soot.albedo_texture = _soot_tex()
 	soot.albedo_color = Color(0.02, 0.018, 0.015, 0.85)
 	soot.roughness = 1.0
-	var mats := {"wall": Mats.world("grey_plaster_02", 3.2, tint), "seam": Mats.flat(Color(0.42, 0.41, 0.38)), "glass": glass,
-		"dark": Mats.flat(Color(0.015, 0.014, 0.013)), "inside": Mats.inner(Color(0.95, 0.91, 0.82)),
-		"slab": Mats.inner(Color(0.78, 0.77, 0.75)), "soot": soot, "brick": Mats.world("brick_wall_006", 1.8), "wood": Mats.world("brown_planks_03", 1.6)}
+	var mats := {"wall": Mats.world("grey_plaster_02", 3.2, tint * 1.6), "seam": Mats.flat(Color(0.42, 0.41, 0.38)), "glass": glass,
+		"dark": Mats.flat(Color(0.015, 0.014, 0.013)), "inside": Mats.inner(Color(1.4, 1.36, 1.26)),
+		"slab": Mats.inner(Color(1.15, 1.15, 1.13)), "soot": soot, "brick": Mats.world("brick_wall_006", 1.8), "wood": Mats.world("brown_planks_03", 1.6)}
 	var mesh := ArrayMesh.new()
 	for k in _v:
 		var st: SurfaceTool = _v[k]
