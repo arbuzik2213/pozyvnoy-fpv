@@ -71,3 +71,27 @@ static func row(title: String, about: String, on: bool, f: Callable) -> Button:
 	b.add_child(v)
 	return b
 
+## Кнопка в стиле OSD: белые уголки, чёрная обводка, без заливки.
+static func osd(b: Button, c := Color(0.95, 0.97, 0.94)) -> Button:
+	for st in ["normal", "hover", "pressed", "focus", "disabled"]:
+		b.add_theme_stylebox_override(st, StyleBoxEmpty.new())
+	b.text = b.text.to_upper()
+	b.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	b.add_theme_font_size_override("font_size", 16)
+	b.add_theme_constant_override("outline_size", 6)
+	b.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	for k in ["font_color", "font_hover_color", "font_focus_color"]:
+		b.add_theme_color_override(k, c)
+	b.add_theme_color_override("font_pressed_color", Color(1.0, 0.8, 0.25))
+	b.draw.connect(func() -> void:
+		var s := b.size
+		var on := b.is_pressed()
+		b.draw_rect(Rect2(Vector2.ZERO, s), Color(1.0, 0.8, 0.25, 0.22) if on else Color(0, 0, 0, 0.16))
+		var l := minf(13.0, s.y * 0.3)
+		for k in 2:
+			var col := Color(0, 0, 0, 0.85) if k == 0 else Color(1.0, 0.8, 0.25) if on else c
+			for q in [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)]:
+				var p: Vector2 = q * s
+				var d: Vector2 = Vector2.ONE - q * 2.0
+				b.draw_polyline(PackedVector2Array([p + Vector2(d.x * l, 0), p, p + Vector2(0, d.y * l)]), col, 4.5 if k == 0 else 2.0))
+	return b

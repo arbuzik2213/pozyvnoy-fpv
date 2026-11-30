@@ -193,7 +193,7 @@ func _commit(k: int) -> ArrayMesh:
 	var trims := [Color(0.86, 0.85, 0.80), Color(0.30, 0.45, 0.55), Color(0.42, 0.52, 0.36), Color(0.80, 0.76, 0.66)]
 	var wall: Material = walls[k % walls.size()]
 	var mats := {"wall": wall, "gable": Mats.world("brown_planks_03", 1.3, Color(0.78, 0.70, 0.60)) if k % 2 == 0 else wall, "roof": roofs[(k / 2) % roofs.size()], "ridge": Mats.flat(Color(0.30, 0.22, 0.18)),
-		"stone": Mats.world("concrete_wall_006", 2.0, Color(0.70, 0.67, 0.62)), "inner": Mats.inner(Color(1.4, 1.36, 1.26)), "shelf": Mats.world("brown_planks_03", 1.1, Color(0.52, 0.42, 0.33)), "wood": Mats.world("brown_planks_03", 1.1, Color(0.62, 0.52, 0.42)), "frame": Mats.flat(Color(0.82, 0.81, 0.77), 0.7), "trim": Mats.flat(trims[k % trims.size()], 0.8),
+		"stone": Mats.world("concrete_wall_006", 2.0, Color(0.70, 0.67, 0.62)), "inner": Mats.inner(Color(1.3, 1.26, 1.18), "decrepit_wallpaper"), "shelf": Mats.world("brown_planks_03", 1.1, Color(0.52, 0.42, 0.33)), "wood": Mats.world("brown_planks_03", 1.1, Color(0.62, 0.52, 0.42)), "frame": Mats.flat(Color(0.82, 0.81, 0.77), 0.7), "trim": Mats.flat(trims[k % trims.size()], 0.8),
 		"shut": Mats.flat(trims[(k + 1) % trims.size()] * 0.8, 0.85), "glass": glass, "dark": Mats.flat(Color(0.012, 0.012, 0.012)), "floor": Mats.world("brown_planks_03", 1.4, Color(1.0, 0.86, 0.70)), "brick": Mats.world("brick_wall_006", 1.4, Color(0.62, 0.42, 0.36)), "metal": Mats.flat(Color(0.35, 0.36, 0.36), 0.5)}
 	var m := ArrayMesh.new()
 	for key in _st:

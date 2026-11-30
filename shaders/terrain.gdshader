@@ -6,6 +6,8 @@ uniform sampler2D dirt_a : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D dirt_n : hint_normal, filter_linear_mipmap, repeat_enable;
 uniform sampler2D soil_a : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D road_a : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D road_n : hint_normal, filter_linear_mipmap, repeat_enable;
+uniform sampler2D dry_a : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D mixmap : filter_linear, repeat_disable;   // r дорога, g грязь, b пашня, a выгоревшее
 uniform float world_size = 2048.0;
 uniform float wet = 0.0;
@@ -59,7 +61,10 @@ void fragment() {
 	s *= mix(0.82, 1.22, hash(fc + 5.0));
 	vec3 col = mix(g, s, bm);
 	col = mix(col, d * 0.85, gm);
-	if (rm > 0.01) { col = mix(col, textureGrad(road_a, p * 0.2, gx * 0.2, gy * 0.2).rgb * (0.85 + 0.2 * n2), rm); }
+	if (rm > 0.01) { col = mix(col, textureGrad(road_a, p * 0.2, gx * 0.2, gy * 0.2).rgb * (1.15 + 0.55 * n2) * (0.92 + 0.16 * n4), rm); }
+	// засохшая трава вперемешку с зелёной: настоящая текстура вместо заливки
+	float dm = clamp(smoothstep(0.52, 0.85, n1 * 0.6 + n4 * 0.4) * 0.55 + dry * 0.6, 0.0, 0.9) * (1.0 - bm) * (1.0 - gm) * (1.0 - rm) * (1.0 - in_f * 0.7);
+	if (dm > 0.02) { col = mix(col, textureGrad(dry_a, p * 0.19, gx * 0.19, gy * 0.19).rgb * vec3(0.72, 0.76, 0.58), dm); }
 	float burn = smoothstep(0.3, 0.8, m.a + (n2 - 0.5) * 0.4);
 	col *= mix(1.0, 0.28, burn);
 	col = mix(col, dot(col, vec3(0.3, 0.55, 0.15)) * vec3(1.25, 1.05, 0.68), dry * (1.0 - rm) * 0.75);
@@ -67,9 +72,13 @@ void fragment() {
 	col = mix(col, vec3(0.60, 0.63, 0.68) * (0.90 + 0.12 * n2), sn);
 	float puddle = wet * smoothstep(0.62, 0.75, n2 * 0.6 + n1 * 0.4) * clamp(gm + rm, 0.0, 1.0);
 	col *= mix(1.0, 0.72, wet);
+	// тени облаков медленно идут по земле
+	float cl = smoothstep(0.48, 0.72, vn(p * 0.0042 + vec2(TIME * 0.018, TIME * 0.011)) * 0.65 + vn(p * 0.013 + vec2(TIME * 0.03, 0.0)) * 0.35);
+	col *= 1.0 - 0.26 * cl * (1.0 - wet);
 	ALBEDO = mix(col, col * 0.5, puddle);
 	if (far_d < 60.0) {
 		NORMAL_MAP = mix(textureGrad(grass_n, p * 0.22, gx * 0.22, gy * 0.22).rgb, vec3(0.5, 0.5, 1.0), max(puddle, max(bm, far_d / 60.0)));
+		if (rm > 0.4 && far_d < 40.0) { NORMAL_MAP = mix(NORMAL_MAP, textureGrad(road_n, p * 0.2, gx * 0.2, gy * 0.2).rgb, rm); }
 	} else {
 		NORMAL_MAP = vec3(0.5, 0.5, 1.0);
 	}

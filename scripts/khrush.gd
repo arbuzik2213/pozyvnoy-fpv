@@ -55,9 +55,23 @@ func _ready() -> void:
 				if eaten and f == top:
 					dz *= _rng.randf_range(0.35, 0.8)
 					off = (DEPTH - dz) * 0.5 * (1.0 if _rng.randf() < 0.5 else -1.0)
-				_box("slab", Vector3(cx, f * FL, off), Vector3(BAY, 0.22, dz))
+				if b % 5 == 2 and not eaten and f < top:
+					# проём лестницы: плита вокруг марша
+					_box("slab", Vector3(cx, f * FL, 2.65), Vector3(BAY, 0.22, 6.4))
+					_box("slab", Vector3(cx + 0.8, f * FL, -3.2), Vector3(1.6, 0.22, 5.3))
+					_box("slab", Vector3(cx - 0.8, f * FL, -5.5), Vector3(1.6, 0.22, 0.8))
+				else:
+					_box("slab", Vector3(cx, f * FL, off), Vector3(BAY, 0.22, dz))
 		for f in top:
 			_rooms(cx, f, b)
+			if b % 5 == 2 and not eaten and f < top - 1:
+				_stairs(cx, f)
+		if b % 5 == 2:
+			# крыльцо: пологий въезд от земли к двери
+			boxes.append([Vector3(cx, -0.16, -DEPTH * 0.5 - 1.35), Vector3(2.2, 0.3, 3.0), Basis(Vector3.RIGHT, 0.24)])
+			_rec = false
+			_box("slab", Vector3(cx, -0.16, -DEPTH * 0.5 - 1.35), Vector3(2.2, 0.3, 3.0), Basis(Vector3.RIGHT, 0.24))
+			_rec = true
 		if top == _floors:
 			_box("slab", Vector3(cx, _floors * FL + 0.25, 0), Vector3(BAY, 0.3, DEPTH + 0.5))
 			if b % 4 == 2:
@@ -149,6 +163,21 @@ func _rubble(x: float, w: float) -> void:
 		var p := Vector3(x + _rng.randfn(0, maxf(w, 2.0) * 0.7), 0.1 + (1.0 - r) * 1.4, (1 if _rng.randf() < 0.5 else -1) * (DEPTH * 0.5 + r * 5.0))
 		_box(["slab", "slab", "brick", "wall"][_rng.randi() % 4], p, s, Basis.from_euler(Vector3(_rng.randfn(0, 0.5), _rng.randf() * TAU, _rng.randfn(0, 0.5))))
 
+## Марш: ступени видно, а ходят по скату под ними.
+func _stairs(cx: float, f: int) -> void:
+	var y0 := f * FL + (0.3 if f == 0 else 0.11)
+	var rise := (f + 1) * FL + 0.11 - y0
+	var z0 := -0.55
+	var run := 4.5
+	_rec = false
+	for i in 10:
+		var h := rise * (i + 1) / 10.0
+		_box("slab", Vector3(cx - 0.8, y0 + h - 0.14, z0 - run * (i + 0.5) / 10.0), Vector3(1.36, 0.28, run / 10.0))
+	_rec = true
+	var l := Vector2(run, rise).length()
+	var a := atan2(rise, run)
+	boxes.append([Vector3(cx - 0.8, y0 + rise * 0.5 - 0.10, z0 - run * 0.5), Vector3(1.4, 0.16, l), Basis(Vector3.RIGHT, a)])
+
 ## Комнаты: перегородки с дверными проёмами, кое-где мебель.
 func _rooms(cx: float, f: int, b: int) -> void:
 	var y := f * FL + (0.3 if f == 0 else 0.11)
@@ -164,6 +193,8 @@ func _rooms(cx: float, f: int, b: int) -> void:
 			_box("inside", Vector3(x0, y + h * 0.5, e * 1.2), Vector3(0.14, h, 2.2))
 			_box("inside", Vector3(x0, y + h * 0.5, e * 4.6), Vector3(0.14, h, 2.2))
 			_box("inside", Vector3(x0, y + (2.05 + h) * 0.5, e * 2.9), Vector3(0.14, h - 2.05, 1.2))
+	if b % 5 == 2:
+		return
 	match (b * 7 + f * 3) % 6:
 		0:
 			_box("wood", Vector3(cx + 0.7, y + 0.72, 3.0), Vector3(1.1, 0.06, 0.7))
@@ -207,7 +238,7 @@ func _quad(k: String, x: float, y: float, z: float, w: float, hh: float, side: f
 func _commit() -> void:
 	var tint: Color = [Color(1.0, 0.98, 0.93), Color(0.88, 0.89, 0.88), Color(1.0, 0.93, 0.78), Color(0.82, 0.90, 0.96), Color(1.0, 0.88, 0.79)][_rng.randi() % 5]
 	var glass := StandardMaterial3D.new()
-	glass.albedo_color = Color(0.05, 0.06, 0.07)
+	glass.albedo_color = Color(0.10, 0.13, 0.16)
 	glass.roughness = 0.08
 	glass.metallic_specular = 0.8
 	var soot := StandardMaterial3D.new()
@@ -215,9 +246,9 @@ func _commit() -> void:
 	soot.albedo_texture = _soot_tex()
 	soot.albedo_color = Color(0.02, 0.018, 0.015, 0.85)
 	soot.roughness = 1.0
-	var mats := {"wall": Mats.world("grey_plaster_02", 3.2, tint * 1.6), "seam": Mats.flat(Color(0.42, 0.41, 0.38)), "glass": glass,
-		"dark": Mats.flat(Color(0.015, 0.014, 0.013)), "inside": Mats.inner(Color(1.4, 1.36, 1.26)),
-		"slab": Mats.inner(Color(1.15, 1.15, 1.13)), "soot": soot, "brick": Mats.world("brick_wall_006", 1.8), "wood": Mats.world("brown_planks_03", 1.6)}
+	var mats := {"wall": Mats.world("painted_plaster_wall", 3.4, tint * 1.05), "seam": Mats.flat(Color(0.42, 0.41, 0.38)), "glass": glass,
+		"dark": Mats.flat(Color(0.015, 0.014, 0.013)), "inside": Mats.inner(Color(1.25, 1.22, 1.16), "decrepit_wallpaper"),
+		"slab": Mats.inner(Color(1.6, 1.6, 1.58), "concrete_floor_worn_001"), "soot": soot, "brick": Mats.world("brick_wall_006", 1.8), "wood": Mats.world("brown_planks_03", 1.6)}
 	var mesh := ArrayMesh.new()
 	for k in _v:
 		var st: SurfaceTool = _v[k]

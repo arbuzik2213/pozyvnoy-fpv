@@ -91,15 +91,16 @@ func _room() -> void:
 	e.tonemap_white = 1.6
 	var wood := Mats.world("brown_planks_03", 1.5, Color(0.55, 0.50, 0.44))
 	var dirt := Mats.world("brown_mud_leaves_01", 2.0, Color(0.6, 0.55, 0.5))
-	_box(Vector3(0, -0.05, 0), Vector3(6, 0.1, 5), dirt)
-	_box(Vector3(0, 2.45, 0), Vector3(6, 0.1, 5), wood)
-	_box(Vector3(0, 1.2, -2.0), Vector3(6, 2.6, 0.1), wood)
-	_box(Vector3(-2.4, 1.2, 0), Vector3(0.1, 2.6, 5), dirt)
-	_box(Vector3(2.4, 1.2, 0), Vector3(0.1, 2.6, 5), wood)
+	_box(Vector3(0, -0.05, 0.4), Vector3(8.4, 0.1, 6), dirt)
+	_box(Vector3(0, 2.45, 0.4), Vector3(8.4, 0.1, 6), wood)
+	_box(Vector3(0, 1.2, -2.0), Vector3(8.4, 2.6, 0.1), wood)
+	_box(Vector3(-3.9, 1.2, 0.4), Vector3(0.1, 2.6, 6), dirt)
+	_box(Vector3(3.9, 1.2, 0.4), Vector3(0.1, 2.6, 6), wood)
+	_box(Vector3(0, 1.2, 3.3), Vector3(8.4, 2.6, 0.1), dirt)
 	var lm := CylinderMesh.new()
 	lm.top_radius = 0.1
 	lm.bottom_radius = 0.11
-	lm.height = 5.0
+	lm.height = 8.2
 	lm.radial_segments = 14
 	for i in 11:
 		var l := MeshInstance3D.new()
@@ -135,6 +136,8 @@ func _room() -> void:
 	_prop("shelf", Vector3(1.9, 0, -1.75), 0.0, 0.95)
 	_take(_prop("crate", Vector3(1.9, 1.02, -1.75), 0.1, 0.5))
 	_take(_prop("ak", Vector3(-1.5, 0.79, -1.5), 1.2))
+	_take(_remote(Vector3(0.02, 0.765, -1.12), 0.0))
+	_crew()
 	# карта на стене
 	var mm := StandardMaterial3D.new()
 	mm.roughness = 1.0
@@ -153,6 +156,7 @@ func _room() -> void:
 	lamp.position = Vector3(0.15, 2.0, -0.95)
 	lamp.light_color = Color(1.0, 0.82, 0.60)
 	lamp.omni_range = 5.5
+	_yaw = lerpf(_yaw, _yaw_to, clampf(dt * 5.0, 0, 1))
 	lamp.light_energy = 1.7
 	lamp.shadow_enabled = true
 	add_child(lamp)
@@ -172,6 +176,161 @@ func _room() -> void:
 	rx.cam = cam
 	cam.position = Vector3(0.0, 1.42, 0.35)
 	cam.rotation_degrees = Vector3(-15, 0, 0)
+
+## Пульт: корпус с ручками, два стика в кольцах, тумблеры, экранчик, антенна.
+func _remote(p: Vector3, yaw: float, s := 1.0, parent: Node3D = null) -> Node3D:
+	var n := Node3D.new()
+	n.position = p
+	n.rotation.y = yaw
+	n.scale = Vector3.ONE * s
+	(parent if parent else self).add_child(n)
+	var body := Mats.flat(Color(0.035, 0.037, 0.038), 0.5)
+	var grip := Mats.flat(Color(0.016, 0.016, 0.016), 0.95)
+	var met := Mats.flat(Color(0.45, 0.46, 0.46), 0.3)
+	var org := Mats.flat(Color(0.75, 0.30, 0.05), 0.6)
+	_box(Vector3(0, 0.028, 0), Vector3(0.185, 0.046, 0.125), body, Vector3.ZERO, n)
+	_box(Vector3(0, 0.052, 0), Vector3(0.165, 0.004, 0.112), Mats.flat(Color(0.06, 0.062, 0.064), 0.6), Vector3.ZERO, n)
+	for x: float in [-1.0, 1.0]:
+		_box(Vector3(x * 0.092, 0.024, 0.028), Vector3(0.034, 0.046, 0.115), grip, Vector3(0, x * -0.16, 0), n)
+		for a in [[0.027, 0.010, body, 0.056], [0.021, 0.004, met, 0.062], [0.0035, 0.032, met, 0.076], [0.008, 0.006, grip, 0.094]]:
+			var mi := MeshInstance3D.new()
+			var c := CylinderMesh.new()
+			c.top_radius = a[0]
+			c.bottom_radius = a[0]
+			c.height = a[1]
+			c.radial_segments = 24
+			mi.mesh = c
+			mi.material_override = a[2]
+			mi.position = Vector3(x * 0.05, a[3], -0.012)
+			n.add_child(mi)
+		for k in 2:
+			_box(Vector3(x * (0.055 + k * 0.024), 0.066, -0.054), Vector3(0.005, 0.026, 0.005), met, Vector3(0.4 if k == 0 else -0.35, 0, 0), n)
+		_box(Vector3(x * 0.03, 0.056, 0.042), Vector3(0.012, 0.005, 0.012), org, Vector3.ZERO, n)
+	var scr := Mats.flat(Color(0.10, 0.26, 0.20), 0.2)
+	_box(Vector3(0, 0.055, 0.038), Vector3(0.042, 0.003, 0.026), scr, Vector3.ZERO, n)
+	_box(Vector3(0.0, 0.085, -0.068), Vector3(0.012, 0.11, 0.008), grip, Vector3(-0.35, 0, 0), n)
+	_box(Vector3(0.0, 0.135, -0.086), Vector3(0.05, 0.014, 0.010), org, Vector3(-0.35, 0, 0), n)
+	return n
+
+## Товарищи за соседними столами: в очках, с пультами, у каждого свой экран и имя.
+const CREW := [["Кедр", -2.75, 0.55], ["Шмель", 2.75, -0.55]]
+var _mates: Array = []
+func _crew() -> void:
+	var desk := Mats.world("brown_planks_03", 0.9, Color(0.66, 0.58, 0.49))
+	for c in CREW:
+		var r := Node3D.new()
+		r.position = Vector3(c[1], 0, -0.55)
+		r.rotation.y = c[2]
+		add_child(r)
+		_box(Vector3(0, 0.72, -0.62), Vector3(1.15, 0.05, 0.6), desk, Vector3.ZERO, r)
+		for x in [-0.5, 0.5]:
+			_box(Vector3(x, 0.36, -0.8), Vector3(0.07, 0.72, 0.07), desk, Vector3.ZERO, r)
+		_box(Vector3(0, 0.22, 0.12), Vector3(0.42, 0.44, 0.42), desk, Vector3.ZERO, r)
+		var m := Mats.scene("rider_" + Game.side)
+		m.rotation.y = PI
+		m.position = Vector3(0, 0.52, 0.06)
+		r.add_child(m)
+		var ap := m.find_children("*", "AnimationPlayer", true, false)
+		if ap.size() > 0 and (ap[0] as AnimationPlayer).has_animation("Ride"):
+			(ap[0] as AnimationPlayer).get_animation("Ride").loop_mode = Animation.LOOP_LINEAR
+			(ap[0] as AnimationPlayer).play("Ride", -1, 0.5)
+		var g := RandomNumberGenerator.new()
+		g.seed = 5
+		Team.dress(m, Game.side, g)
+		# очки на лице и пульт в руках держатся за кости
+		var sk := m.find_children("*", "Skeleton3D", true, false)
+		if sk.size() > 0:
+			var s := sk[0] as Skeleton3D
+			for i in s.get_bone_count():
+				if s.get_bone_name(i).contains("Head_") or s.get_bone_name(i).ends_with(":Head"):
+					var a := BoneAttachment3D.new()
+					s.add_child(a)
+					a.bone_name = s.get_bone_name(i)
+					var hs := Mats.scene("headset")
+					var bi := s.get_bone_global_rest(i).basis.inverse().orthonormalized()
+					hs.transform = Transform3D((bi * Basis(Vector3.UP, PI)).scaled(Vector3.ONE * 0.92), bi * Vector3(0, 0.02, 0.075))
+					a.add_child(hs)
+					break
+		_remote(Vector3(0, 0.90, -0.36), PI, 0.95, r)
+		_laptop_at(r, Vector3(0, 0.745, -0.66))
+		var gl := OmniLight3D.new()
+		gl.position = Vector3(0, 1.5, -0.5)
+		gl.light_color = Color(0.75, 0.9, 1.0)
+		gl.omni_range = 2.4
+		gl.light_energy = 0.7
+		r.add_child(gl)
+		var l := Label3D.new()
+		l.text = c[0]
+		l.font_size = 40
+		l.pixel_size = 0.0016
+		l.outline_size = 10
+		l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		l.position = Vector3(0, 1.62, 0)
+		l.modulate = Color(0.95, 0.9, 0.75)
+		r.add_child(l)
+		_mates.append(l)
+
+func _laptop_at(r: Node3D, p: Vector3) -> void:
+	_box(p + Vector3(0, 0.02, 0), Vector3(0.38, 0.035, 0.26), Mats.flat(Color(0.05, 0.055, 0.05), 0.6), Vector3.ZERO, r)
+	_box(p + Vector3(0, 0.16, -0.15), Vector3(0.38, 0.26, 0.02), Mats.flat(Color(0.05, 0.055, 0.05), 0.6), Vector3(-0.25, 0, 0), r)
+	var sm := MeshInstance3D.new()
+	var q := QuadMesh.new()
+	q.size = Vector2(0.34, 0.22)
+	sm.mesh = q
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.albedo_texture = MapView.photo(Game.map)
+	m.albedo_color = Color(0.5, 0.75, 0.6)
+	sm.material_override = m
+	sm.position = p + Vector3(0, 0.163, -0.137)
+	sm.rotation.x = -0.25
+	r.add_child(sm)
+
+## Товарищ говорит: подпись над головой на несколько секунд.
+func mate_say(i: int, t: String) -> void:
+	if i >= _mates.size():
+		return
+	var l: Label3D = _mates[i]
+	l.text = CREW[i][0] + ": " + t
+	l.width = 900
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	get_tree().create_timer(6.0).timeout.connect(func() -> void:
+		if is_instance_valid(l):
+			l.text = CREW[i][0])
+
+# ---------- поворот головы ----------
+var _yaw := 0.0
+var _yaw_to := 0.0
+func _turn_head(d: int) -> void:
+	if not _busy and not _moving and not rx.focused and _item.is_empty():
+		_yaw_to = clampf(_yaw_to + d * deg_to_rad(38), deg_to_rad(-76), deg_to_rad(76))
+
+func _look_buttons() -> void:
+	for d in [-1, 1]:
+		var b := Ui.osd(Ui.button("‹" if d < 0 else "›", func() -> void: _turn_head(-d)))
+		b.add_theme_font_size_override("font_size", 30)
+		b.anchor_left = 0.0 if d < 0 else 1.0
+		b.anchor_right = b.anchor_left
+		b.anchor_top = 0.42
+		b.anchor_bottom = 0.42
+		b.offset_left = 14 if d < 0 else -74
+		b.offset_right = 74 if d < 0 else -14
+		b.offset_top = -42
+		b.offset_bottom = 42
+		ui.add_child(b)
+
+## Выбор борта: что попросить по рации.
+func _choose() -> void:
+	var v := _sheet("Какой борт запросить?")
+	v.add_theme_constant_override("separation", 5)
+	for k: String in Game.DRONES:
+		var dr: Dictionary = Game.DRONES[k]
+		var b := Ui.row(tr(dr["name"]), dr["about"], k == flight._spec_id, func() -> void:
+			overlay.queue_free()
+			flight.request_drone(k))
+		b.custom_minimum_size = Vector2(0, 54)
+		v.add_child(b)
+	_close(v, "Закрыть")
 
 ## Защищённый полевой ноутбук: толстый корпус, уголки, клавиши, экран с живой картой.
 func _laptop(p: Vector3) -> Node3D:
@@ -337,8 +496,9 @@ func _make_ui() -> void:
 	row.offset_right = -24
 	row.offset_top = -196
 	row.offset_bottom = -22
-	row.add_theme_constant_override("separation", 10)
+	row.add_theme_constant_override("separation", 7)
 	ui.add_child(row)
+	_card(row, "role", "РОЛЬ")
 	_card(row, "map", "КАРТА")
 	_card(row, "side", "СТОРОНА")
 	_card(row, "brig", "БРИГАДА")
@@ -353,6 +513,7 @@ func _make_ui() -> void:
 	go.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	go.size_flags_stretch_ratio = 1.05
 	row.add_child(go)
+	_look_buttons()
 	_refresh()
 
 ## Карточка: значение посередине, крупные стрелки по бокам. Нажатие на середину тоже листает.
@@ -421,6 +582,7 @@ func _turn(id: String, d: int) -> void:
 		"side":
 			Game.side = "ru" if Game.side == "ua" else "ua"
 			Game.brigade = 0
+		"role": Game.role = "storm" if Game.role == "pilot" else "pilot"
 		"brig": Game.brigade = posmod(Game.brigade + d, Game.BRIGADES[Game.side].size())
 		"drone": Game.drone = _step(Game.DRONES.keys(), Game.drone, d)
 		"weather": Game.weather = _step(Game.WEATHER.keys(), Game.weather, d)
@@ -434,7 +596,9 @@ func _refresh() -> void:
 	var dr: Dictionary = Game.DRONES[Game.drone]
 	var w: Dictionary = Game.WEATHER[Game.weather]
 	var band: String = Game.SIDES[Game.side]["band"]
-	var a := {"map": [Game.MAPS[Game.map]["name"], Game.MAPS[Game.map]["about"]], "side": [Game.SIDES[Game.side]["name"], band], "brig": [Game.brig()["name"], Game.brig()["about"]],
+	var st := Game.role == "storm"
+	_cards["drone"][0].get_parent().get_parent().visible = not st
+	var a := {"role": ["Штурмовик" if st else "Оператор", "Пешком с отрядом, берёшь дома" if st else "Управляешь дроном из блиндажа"], "map": [Game.MAPS[Game.map]["name"], Game.MAPS[Game.map]["about"]], "side": [Game.SIDES[Game.side]["name"], band], "brig": [Game.brig()["name"], Game.brig()["about"]],
 		"drone": ["%s ×%d" % [tr(dr["name"]), int(dr["count"]) + int(Game.brig()["drones"])], dr["about"]], "weather": [w["name"], tr("Ветер %d м/с") % int(w["wind"])]}
 	for k in a:
 		_cards[k][0].text = a[k][0]
@@ -711,6 +875,8 @@ func _face() -> Transform3D:
 
 ## Взять очки со стола и надеть; потом вызвать done в полной темноте.
 func put_on(done: Callable) -> void:
+	if is_instance_valid(overlay):
+		overlay.queue_free()
 	_busy = true
 	ui.visible = false
 	var t := create_tween().set_parallel().set_ease(Tween.EASE_IN_OUT).set_trans(Tween.TRANS_CUBIC)
@@ -722,6 +888,8 @@ func put_on(done: Callable) -> void:
 
 ## Снять: темнота отступает, шлем отъезжает от лица и ложится на стол.
 func take_off() -> void:
+	_yaw = 0.0
+	_yaw_to = 0.0
 	_busy = true
 	ui.visible = false
 	cam.rotation = Vector3(deg_to_rad(-15) + 0.10, 0, 0)
@@ -756,14 +924,14 @@ func _flight_ui() -> void:
 	row.anchor_right = 1
 	row.anchor_top = 1
 	row.anchor_bottom = 1
-	row.offset_left = -640
+	row.offset_left = -800
 	row.offset_right = -24
 	row.offset_top = -110
 	row.offset_bottom = -20
 	row.add_theme_constant_override("separation", 12)
 	ui.add_child(row)
 	var q := Ui.button("Закончить вылет", func() -> void: flight.ask_exit(ui))
-	_ask_dr = Ui.button("Запросить дрон", func() -> void: flight.request_drone())
+	_ask_dr = Ui.button("Запросить дрон", _choose)
 	_ask_dr.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_ask_dr.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(_ask_dr)
@@ -772,7 +940,9 @@ func _flight_ui() -> void:
 	g.add_theme_color_override("font_color", Color(0.07, 0.06, 0.04))
 	for st in ["normal", "hover"]:
 		g.add_theme_stylebox_override(st, Ui.box(Ui.ACC, Ui.ACC, 0))
-	for b in [q, g]:
+	var rd := Ui.button("Рация", func() -> void: flight.comms.toggle())
+	_look_buttons()
+	for b in [rd, q, g]:
 		b.alignment = HORIZONTAL_ALIGNMENT_CENTER
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(b)
@@ -782,6 +952,8 @@ func _focus(on: bool) -> void:
 	_moving = true
 	var t := create_tween().set_parallel()
 	t.set_ease(Tween.EASE_IN_OUT).set_trans(Tween.TRANS_CUBIC)
+	_yaw_to = 0.0
+	_yaw = 0.0
 	if on:
 		ui.visible = false
 		rx.focused = true
@@ -941,7 +1113,9 @@ func _launch() -> void:
 	if _busy:
 		return
 	_busy = true
-	if not Game.tutorial_done:
+	if Game.tutorial_now:
+		Game.role = "pilot"
+	if not Game.tutorial_done and Game.role == "pilot":
 		Game.tutorial_now = true
 		Game.mode = 0
 		Game.drone = "fpv7"
@@ -965,7 +1139,7 @@ func _process(dt: float) -> void:
 		_ask_dr.visible = not flight.drone.alive and flight.drones_left > 0 and not flight.ready_drone and flight._prep <= 0.0
 	if not _busy and not _moving and not rx.focused and _item.is_empty():
 		cam.position.y = 1.42 + sin(_t * 0.9) * 0.005
-		cam.rotation_degrees = Vector3(-15 + sin(_t * 0.5) * 0.25, sin(_t * 0.31) * 0.6, 0)
+		cam.rotation_degrees = Vector3(-15 + sin(_t * 0.5) * 0.25, sin(_t * 0.31) * 0.6 + rad_to_deg(_yaw), 0)
 
 func _autotest() -> void:
 	if Game.autotest != "menu":
@@ -999,6 +1173,15 @@ func _autotest() -> void:
 		if got:
 			_drop_item()
 			await get_tree().create_timer(1.0).timeout
+	for q in [[-1, "left"], [1, "right"]]:
+		_yaw_to = deg_to_rad(-52.0 * q[0])
+		for i in 40:
+			await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		DirAccess.make_dir_recursive_absolute("user://shots")
+		get_viewport().get_texture().get_image().save_png("user://shots/menu_%s.png" % q[1])
+	_yaw_to = 0.0
+	_yaw = 0.0
 	for a in [["map", _big_map], ["chev", _chevron], ["ctl", _controls]]:
 		a[1].call()
 		for i in 8:

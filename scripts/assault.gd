@@ -25,7 +25,7 @@ func start(flight: Node) -> void:
 	world = f.world
 
 func _cap() -> int:
-	return [5, 7, 9][clampi(Game.quality, 0, 2)]
+	return [5, 7, 9][clampi(Game.quality, 0, 2)] + (2 if Game.brigade == 3 else 0)
 
 func begin() -> bool:
 	if active or world.blocks.is_empty():
@@ -63,6 +63,7 @@ func _add(mine: bool) -> void:
 	var n: Person = f._person("ally" if mine else "soldier", "sol_" + (Game.side if mine else Game.enemy()), p, 8.0)
 	n.squad = self
 	n.mine = mine
+	n.team = (own if mine else foe).size() % 2
 	(own if mine else foe).append(n)
 	if mine:
 		own_left -= 1
@@ -128,12 +129,15 @@ func _process(dt: float) -> void:
 
 func step(dt: float) -> void:
 	_t -= dt
+	_duel(dt)
 	var near_own := 0
+	if f.me != null and f.me.alive and f.me.global_position.distance_to(place) < 40.0:
+		near_own += 2
 	var near_foe := 0
 	for p in own:
 		near_own += int(is_instance_valid(p) and p.state != Person.DEAD and p.global_position.distance_to(place) < 40.0)
 	for p in foe:
-		near_foe += int(is_instance_valid(p) and p.state != Person.DEAD and p.state != Person.HIDE and p.global_position.distance_to(place) < 30.0)
+		near_foe += int(is_instance_valid(p) and p.state != Person.DEAD and (p.state != Person.HIDE or p._inside) and p.global_position.distance_to(place) < 30.0)
 	if near_own > near_foe:
 		hold = minf(hold + dt * 0.035 * (near_own - near_foe), 1.0)
 	elif near_foe > near_own:
@@ -153,6 +157,22 @@ func step(dt: float) -> void:
 		_end(false)
 	elif _live(foe) == 0 and foe_left <= 0:
 		hold = minf(hold + dt * 0.15, 1.0)
+
+## Бой внутри дома: кто зашёл, дерётся по комнатам.
+var _dt := 0.0
+func _duel(dt: float) -> void:
+	_dt -= dt
+	if _dt > 0.0:
+		return
+	_dt = randf_range(1.4, 2.6)
+	var a := own.filter(func(p: Person) -> bool: return is_instance_valid(p) and p.state == Person.HIDE and p._inside)
+	var b := foe.filter(func(p: Person) -> bool: return is_instance_valid(p) and p.state == Person.HIDE and p._inside)
+	if a.is_empty() or b.is_empty():
+		return
+	f.ground_shot(place + Vector3(0, 3, 0), place + Vector3(randfn(0, 3), 2, randfn(0, 3)))
+	var k := float(a.size()) / float(a.size() + b.size())
+	var l: Array = b if randf() < k * 0.75 + 0.15 else a
+	l[randi() % l.size()].die()
 
 func _end(ok: bool) -> void:
 	active = false

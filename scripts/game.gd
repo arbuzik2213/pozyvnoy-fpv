@@ -11,16 +11,16 @@ const SIDES := {
 
 const BRIGADES := {
 	"ua": [
-		{"name": "5-я бригада «Чёрный лес»", "about": "Больше дронов на вылет.", "drones": 2, "link": 1.0, "cap": 1.0},
-		{"name": "Полк дронов «Стрижи»", "about": "Связь держится дальше.", "drones": 0, "link": 1.25, "cap": 1.0},
-		{"name": "12-я горная «Перевал»", "about": "Дольше живёт батарея.", "drones": 0, "link": 1.0, "cap": 1.25},
-		{"name": "Штурмовая «Азимут»", "about": "Всего понемногу.", "drones": 1, "link": 1.1, "cap": 1.1},
+		{"name": "5-я бригада «Чёрный лес»", "about": "Дроны: больше бортов на вылет.", "drones": 2, "link": 1.0, "cap": 1.0},
+		{"name": "Полк дронов «Стрижи»", "about": "Разведка: связь дальше, метки ценнее.", "drones": 0, "link": 1.25, "cap": 1.0},
+		{"name": "12-я горная «Перевал»", "about": "Дальние вылеты: батарея живёт дольше.", "drones": 0, "link": 1.0, "cap": 1.25},
+		{"name": "Штурмовая «Азимут»", "about": "Штурм: больше бойцов и жизней.", "drones": 1, "link": 1.1, "cap": 1.1},
 	],
 	"ru": [
-		{"name": "8-я бригада «Рубеж»", "about": "Больше дронов на вылет.", "drones": 2, "link": 1.0, "cap": 1.0},
-		{"name": "Центр «Меридиан»", "about": "Связь держится дальше.", "drones": 0, "link": 1.25, "cap": 1.0},
-		{"name": "Морской полк «Прибой»", "about": "Дольше живёт батарея.", "drones": 0, "link": 1.0, "cap": 1.25},
-		{"name": "Десантная «Гроза»", "about": "Всего понемногу.", "drones": 1, "link": 1.1, "cap": 1.1},
+		{"name": "8-я бригада «Рубеж»", "about": "Дроны: больше бортов на вылет.", "drones": 2, "link": 1.0, "cap": 1.0},
+		{"name": "Центр «Меридиан»", "about": "Разведка: связь дальше, метки ценнее.", "drones": 0, "link": 1.25, "cap": 1.0},
+		{"name": "Морской полк «Прибой»", "about": "Дальние вылеты: батарея живёт дольше.", "drones": 0, "link": 1.0, "cap": 1.25},
+		{"name": "Десантная «Гроза»", "about": "Штурм: больше бойцов и жизней.", "drones": 1, "link": 1.1, "cap": 1.1},
 	],
 }
 
@@ -82,6 +82,7 @@ var xp := 0
 var wins := 0
 var sorties := 0
 var ai := true
+var role := "pilot"      # pilot оператор, storm штурмовик
 var rc := {}              # калибровка пульта
 var last_result := {}
 var autotest := ""
@@ -123,7 +124,7 @@ func save() -> void:
 	if f:
 		f.store_string(JSON.stringify({"side": side, "brigade": brigade, "drone": drone,
 			"weather": weather, "map": map, "rf": tuner.freq, "rv": tuner.vol, "ron": tuner.on, "mode": mode, "tut": tutorial_done, "quality": quality, "volume": volume, "voice": voice, "sens": sens, "stick": stick_size, "noise": noise, "lang": lang, "fps": fps_cap, "showfps": show_fps,
-			"ai": ai, "rc": rc, "xp": xp, "wins": wins, "sorties": sorties}))
+			"ai": ai, "role": role, "rc": rc, "xp": xp, "wins": wins, "sorties": sorties}))
 
 func load_save() -> void:
 	if not FileAccess.file_exists(SAVE):
@@ -151,6 +152,7 @@ func load_save() -> void:
 	stick_size = float(d.get("stick", 1.0))
 	noise = float(d.get("noise", 1.0))
 	lang = "en" if d.get("lang", "ru") == "en" else "ru"
+	role = "storm" if d.get("role", "") == "storm" else "pilot"
 	ai = bool(d.get("ai", true))
 	rc = d["rc"] if d.get("rc") is Dictionary and Rc.ok(d["rc"]) else {}
 	xp = int(d.get("xp", 0))

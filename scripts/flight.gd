@@ -54,6 +54,15 @@ var _scold := 0.0
 var _gs := 0.0
 var ally_hit := 0
 var brain: Brain
+var comms: Comms
+var me: Trooper
+var _spec_id := ""
+var _kind_ui: Array = []
+var zbar: ZoomBar
+var _aim_at := Vector3.INF
+var _npc_boom := false
+var _far_seen := {}
+var _crew_t := 30.0
 var danger: Array = []          # [место, время]: где недавно рвалось
 var map_view: MapView
 var _map_box: Control
@@ -88,7 +97,8 @@ var _ready_done := false
 
 func _ready() -> void:
 	_w = Game.WEATHER[Game.weather]
-	_spec = Game.DRONES[Game.drone]
+	_spec_id = Game.drone
+	_spec = Game.DRONES[_spec_id]
 	Game.apply_video(false)
 	drones_left = int(_spec["count"]) + int(Game.brig()["drones"])
 	var lo := Game.take_loading()
@@ -158,6 +168,12 @@ func _build() -> void:
 	brain = Brain.new()
 	add_child(brain)
 	brain.start(self)
+	comms = Comms.new()
+	add_child(comms)
+	comms.start(self)
+	if Game.role == "storm" and not Game.tutorial_now and Game.autotest == "":
+		be_trooper()
+		return
 	if Game.tutorial_now:
 		Game.tutorial_now = false
 		tutor = Tutorial.new()
@@ -196,7 +212,7 @@ func _environment() -> void:
 		e.glow_hdr_threshold = 1.1
 	e.fog_enabled = true
 	e.fog_density = float(_w["fog"])
-	e.fog_light_color = {"clear": Color(0.62, 0.70, 0.79), "dusk": Color(0.52, 0.45, 0.43)}.get(Game.weather, Color(0.56, 0.59, 0.61))
+	e.fog_light_color = {"clear": Color(0.64, 0.72, 0.82), "dusk": Color(0.52, 0.45, 0.43)}.get(Game.weather, Color(0.56, 0.59, 0.61))
 	e.fog_sky_affect = clampf(float(_w["fog"]) * 130.0, 0.0, 0.95)
 	e.fog_aerial_perspective = 0.35
 	we.environment = e
@@ -208,9 +224,171 @@ func _environment() -> void:
 	sun.shadow_enabled = Game.quality > 0 and Game.weather in ["clear", "dusk", "windy"]
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL if Game.quality < 2 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sun.directional_shadow_max_distance = [40.0, 70.0, 150.0][clampi(Game.quality, 0, 2)]
-	sun.shadow_bias = 0.06
+	sun.shadow_bias = 0.05
+	sun.shadow_normal_bias = 1.4
+	sun.shadow_blur = 1.4
+	sun.light_angular_distance = 0.5 if Game.quality > 1 else 0.0
+	if Game.quality > 1:
+		RenderingServer.directional_shadow_atlas_set_size(2048, true)
 	add_child(sun)
 	_sun = sun
+
+## Вылет штурмовиком: дрон остаётся в ящике, игрок идёт с отрядом.
+func be_trooper() -> void:
+	drone.freeze = true
+	drone.visible = false
+	drone.collision_layer = 0
+	drone.collision_mask = 0
+	_layers[0].visible = false
+	for c in _hud.get_children():
+		if c != _msg and c != _task and c != _fps:
+			c.visible = false
+	sticks.set_process(false)
+	sticks.set_process_unhandled_input(false)
+	if not assault.active:
+		assault.begin()
+	me = Trooper.new()
+	add_child(me)
+	me.start(self, assault._from)
+	_msg.offset_top = 74
+	me.order_txt = tr("Приказ: взять дом вместе с отрядом")
+	_say("Гнездо: ты в отряде «Клён». Идём на дом.", ["as_go"])
+
+func throw_nade(p: Vector3, v: Vector3, mine: bool) -> void:
+	var m := MeshInstance3D.new()
+	var s := SphereMesh.new()
+	s.radius = 0.05
+	s.height = 0.1
+	s.radial_segments = 10
+	s.rings = 6
+	m.mesh = s
+	m.material_override = Mats.flat(Color(0.10, 0.12, 0.07))
+	add_child(m)
+	m.global_position = p
+	var t := 0.0
+	var dt := 1.0 / 30.0
+	while t < 2.6:
+		v.y -= 9.8 * dt
+		var q := p + v * dt
+		var r := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(p, q, 1))
+		if not r.is_empty():
+			q = r["position"] + r["normal"] * 0.06
+			v = v.bounce(r["normal"]) * 0.38
+		p = q
+		m.global_position = p
+		t += dt
+		await get_tree().create_timer(dt, false, true).timeout
+		if ended or not is_inside_tree():
+			return
+	m.queue_free()
+	_npc_boom = not mine
+	_explode(p, 0.75, null, Vector3.DOWN)
+	_npc_boom = false
+	if me != null and me.eye().distance_to(p) < 6.5:
+		me.hurt(110.0 * (1.0 - me.eye().distance_to(p) / 6.5))
+
+# ---------- рация словами ----------
+func radio_state() -> Dictionary:
+	var d := {"drones": drones_left, "kills": kills, "own": assault._live(assault.own), "foe": assault._live(assault.foe), "hold": int(assault.hold * 100)}
+	if me != null:
+		d["hp"] = int(me.hp)
+		d["rounds"] = me.ammo
+		d["dist"] = int(me.eye().distance_to(assault.place))
+	else:
+		d["batt"] = int(drone.battery_left() * 100)
+		d["dist"] = int(drone.global_position.distance_to(world.home))
+	return d
+
+const SQUAD := {"push": "Вперёд, перебежками!", "flank": "Обходим дом с фланга!", "hold": "Держим позицию, огонь!", "back": "Отходим, прикрываю!", "storm": "Заходим в дом!", "grenade": "Гранаты к бою!", "follow": "Иду за тобой!"}
+## Команда, понятая из слов игрока или выданная командиром.
+func radio_act(a: String, kind: String) -> void:
+	match a:
+		"drone":
+			if me != null:
+				return
+			if drone.alive and drone.armed:
+				_say("Гнездо: у тебя борт в воздухе. Сначала посади или потеряй его.")
+			else:
+				request_drone(kind if kind != "" else _spec_id)
+		"target": _cmd_target()
+		"jam": _cmd_jam()
+		"arty":
+			if me != null:
+				_support(2.0)
+			else:
+				_cmd_arty()
+		"support": _support(1.0)
+		"assault": _cmd_assault()
+		"map":
+			if not map_open():
+				toggle_map()
+		"home":
+			ask_exit(_hud)
+		_:
+			if SQUAD.has(a):
+				squad_order(a)
+
+func squad_order(a: String) -> void:
+	if not assault.active:
+		_say("Гнездо: пока тихо.", ["no_target"])
+		return
+	var n := 0
+	for p in assault.own:
+		if is_instance_valid(p) and p.state != Person.DEAD and p.state != Person.HIDE and (p.team == 0 or me == null):
+			p.order(a + ("/suppress" if a in ["hold", "back"] else "/free"))
+			n += 1
+	if n > 0:
+		var i := randi() % 3 + 1
+		var t := "Клён-%d: " % i + tr(SQUAD[a])
+		_say(t)
+		comms._line(t)
+	if me != null:
+		me.order_txt = tr("Приказ: ") + tr(SQUAD[a])
+
+## Командир без сети: приказ по обстановке.
+func local_order() -> void:
+	if me == null or not assault.active:
+		return
+	var d := me.eye().distance_to(assault.place)
+	var a := "push"
+	if d < 34.0:
+		a = "storm" if assault._live(assault.foe) < 5 or assault.hold > 0.3 else "grenade" if randf() < 0.4 else "flank"
+	elif me.hp < 35.0:
+		a = "hold"
+	squad_order(a)
+
+## Удар поддержки для штурмовика: по ближайшему врагу у дома.
+func _support(k: float) -> void:
+	if me == null or me.supports <= 0:
+		_say("Гнездо: поддержки больше нет.")
+		return
+	var best: Person = null
+	for p in assault.foe:
+		if is_instance_valid(p) and p.state != Person.DEAD and p.state != Person.HIDE and p.global_position.distance_to(me.global_position) > 20.0:
+			if best == null or p.global_position.distance_to(me.global_position) < best.global_position.distance_to(me.global_position):
+				best = p
+	if best == null:
+		_say("Гнездо: целей не вижу.", ["no_target"])
+		return
+	me.supports -= 1
+	_say("Гнездо: борт вылетел, восемь секунд. Пригнись!")
+	get_tree().create_timer(8.0).timeout.connect(func() -> void:
+		if is_instance_valid(best) and not ended:
+			_explode(best.global_position + Vector3(0, 0.5, 0), k, null, Vector3.DOWN))
+
+func hold_still(on: bool) -> void:
+	if me != null:
+		return
+	if not on and map_open():
+		return
+	sticks.reset()
+	sticks._id = [-1, -1]
+	sticks.set_process_unhandled_input(not on and not off)
+	drone.assist = on or off or Game.mode == 0
+	drone.acro = not on and not off and Game.mode == 2
+	drone._hold_alt = NAN
+	if not on and not sticks.spring_throttle:
+		sticks._thr = 1.0 / float(_spec["twr"])
 
 # ---------- население ----------
 func _veh(k: String, path: PackedVector2Array, i: int, dir := 1, lane := 0.0, team := "civ") -> Vehicle:
@@ -388,13 +566,15 @@ func _spawn_drone() -> void:
 	osd.cracked = false
 	osd._crack.clear()
 	zoom = 1.0
+	if zbar:
+		zbar.set_z(1.0)
 	lost_t = 0.0
 	_dead_cam = false
 	cam_tilt = -10.0 if drone.assist and _spec["kind"] == "strike" else float(_spec["tilt"])
 	bombs = 3 if _spec["kind"] == "bomber" else 0
 	sticks.spring_throttle = _spec["kind"] != "strike" or drone.assist
 	if is_instance_valid(_mode_btn):
-		_mode_btn.text = ["Лёгкий", "Угол", "Акро"][Game.mode]
+		_mode_btn.text = tr(["Лёгкий", "Угол", "Акро"][Game.mode]).to_upper()
 	if is_instance_valid(_take):
 		_take.visible = true
 	sticks.reset()
@@ -463,20 +643,42 @@ func _make_hud() -> void:
 	_hud.add_child(_fps)
 	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
 	# кнопки столбиками в средней трети экрана: там OSD пустой
-	_btn("Меню", Vector2(12, 116), false, func() -> void: ask_exit(_hud))
-	_btn("Снять очки", Vector2(12, 176), false, goggles_off)
-	_btn("Карта", Vector2(12, 284), false, toggle_map)
-	_btn("Рация", Vector2(12, 230), false, func() -> void: _radio.visible = not _radio.visible)
-	_take = _btn("Взлёт", Vector2(12, 176), true, func() -> void:
+	_btn("Меню", Vector2(12, 100), false, func() -> void: ask_exit(_hud))
+	_btn("Очки", Vector2(12, 154), false, goggles_off)
+	_btn("Рация", Vector2(12, 208), false, func() -> void: _radio.visible = not _radio.visible)
+	_btn("Карта", Vector2(12, 262), false, toggle_map)
+	var sp := _btn("Говорить", Vector2(12, 316), false, func() -> void: pass)
+	sp.button_down.connect(func() -> void: comms.talk(true))
+	sp.button_up.connect(func() -> void: comms.talk(false))
+	_take = _btn("Взлёт", Vector2(12, 100), true, func() -> void:
 		drone.takeoff()
 		_take.visible = false
 		sticks.reset()
-		sound.one("click"))
-	_take.add_theme_stylebox_override("normal", Ui.box(Ui.ACC, Ui.ACC, 0))
-	_take.add_theme_color_override("font_color", Color(0.06, 0.05, 0.03))
+		sound.one("click"), Color(1.0, 0.8, 0.25))
+	_kind_buttons()
+	_radio = VBoxContainer.new()
+	_radio.position = Vector2(150, 100)
+	_radio.visible = false
+	_hud.add_child(_radio)
+	for a in [["Написать", func() -> void: comms.toggle()], ["Дай цель", _cmd_target], ["Где РЭБ?", _cmd_jam], ["Арта по метке", _cmd_arty], ["Где штурм?", _cmd_assault], ["Домой", func() -> void: _finish("Вернулся на точку", kills > 0)]]:
+		var f: Callable = a[1]
+		var b := Ui.osd(Ui.button(a[0], func() -> void:
+			_radio.visible = false
+			f.call()))
+		b.custom_minimum_size = Vector2(170, 44)
+		_radio.add_child(b)
+
+## Кнопки, свои у каждого вида дрона. Меняются вместе с бортом.
+func _kind_buttons() -> void:
+	for q in _kind_ui:
+		if is_instance_valid(q):
+			q.queue_free()
+	_kind_ui.clear()
+	_mode_btn = null
+	zbar = null
 	match _spec["kind"]:
 		"strike":
-			_mode_btn = _btn("Лёгкий", Vector2(12, 230), true, func() -> void:
+			_mode_btn = _btn(["Лёгкий", "Угол", "Акро"][Game.mode], Vector2(12, 154), true, func() -> void:
 				Game.mode = (Game.mode + 1) % 3
 				drone.acro = Game.mode == 2
 				drone.assist = Game.mode == 0
@@ -484,30 +686,28 @@ func _make_hud() -> void:
 				cam_tilt = -10.0 if drone.assist else float(_spec["tilt"])
 				sticks.spring_throttle = drone.assist
 				sticks._thr = 0.5 if drone.assist else 1.0 / float(_spec["twr"])
-				_mode_btn.text = ["Лёгкий", "Угол", "Акро"][Game.mode])
+				_mode_btn.text = tr(["Лёгкий", "Угол", "Акро"][Game.mode]).to_upper())
+			_kind_ui.append(_mode_btn)
 		"bomber":
-			_btn("Сброс", Vector2(12, 230), true, _drop)
+			_kind_ui.append(_btn("Сброс", Vector2(12, 154), true, _drop))
 		"recon":
-			_btn("Метка", Vector2(12, 230), true, _mark)
-			_btn("Зум", Vector2(12, 284), true, func() -> void: zoom = 1.0 if zoom > 6.0 else zoom * 2.0)
-			_btn("Камера +", Vector2(12, 338), true, func() -> void: cam_tilt = minf(cam_tilt + 10.0, 20.0))
-			_btn("Камера −", Vector2(12, 392), true, func() -> void: cam_tilt = maxf(cam_tilt - 10.0, -85.0))
-	_radio = VBoxContainer.new()
-	_radio.position = Vector2(146, 176)
-	_radio.visible = false
-	_hud.add_child(_radio)
-	for a in [["Дай цель", _cmd_target], ["Где РЭБ?", _cmd_jam], ["Арта по метке", _cmd_arty], ["Где штурм?", _cmd_assault], ["Домой", func() -> void: _finish("Вернулся на точку", kills > 0)]]:
-		var f: Callable = a[1]
-		var b := Ui.button(a[0], func() -> void:
-			_radio.visible = false
-			f.call())
-		b.custom_minimum_size = Vector2(170, 44)
-		_radio.add_child(b)
+			_kind_ui.append(_btn("Метка", Vector2(12, 154), true, _mark, Color(1.0, 0.8, 0.25)))
+			_kind_ui.append(_btn("Камера ▲", Vector2(12, 208), true, func() -> void: cam_tilt = minf(cam_tilt + 8.0, 20.0)))
+			_kind_ui.append(_btn("Камера ▼", Vector2(12, 262), true, func() -> void: cam_tilt = maxf(cam_tilt - 8.0, -85.0)))
+			zbar = ZoomBar.new()
+			_hud.add_child(zbar)
+			zbar.anchor_left = 1
+			zbar.anchor_right = 1
+			zbar.offset_left = -290
+			zbar.offset_right = -150
+			zbar.offset_top = 96
+			zbar.offset_bottom = 430
+			zbar.changed.connect(func(z: float) -> void: zoom = z)
+			_kind_ui.append(zbar)
 
-func _btn(t: String, p: Vector2, right: bool, f: Callable) -> Button:
-	var b := Ui.button(t, f)
+func _btn(t: String, p: Vector2, right: bool, f: Callable, col := Color(0.95, 0.97, 0.94)) -> Button:
+	var b := Ui.osd(Ui.button(tr(t), f), col)
 	b.custom_minimum_size = Vector2(124, 46)
-	b.modulate.a = 0.82
 	_hud.add_child(b)
 	if right:
 		b.set_anchors_preset(Control.PRESET_TOP_RIGHT)
@@ -632,6 +832,8 @@ func goggles_on() -> void:
 	_visor.open(0.6)
 
 func status() -> String:
+	if _prep > 0.0 and drone.alive:
+		return tr("Готовят другой борт…") + "  %d" % int(ceil(_prep))
 	if not drone.alive:
 		if drones_left <= 0:
 			return tr("Дроны кончились")
@@ -730,7 +932,7 @@ func _mark() -> void:
 	for v: Vehicle in get_tree().get_nodes_in_group("vehicle"):
 		var to: Vector3 = v.global_position + Vector3(0, 1, 0) - cam.global_position
 		var a := f.angle_to(to)
-		if a < ba and to.length() < 1100.0 and not v.dead:
+		if a < ba and to.length() < 2000.0 and not v.dead:
 			var q := PhysicsRayQueryParameters3D.create(cam.global_position, v.global_position + Vector3(0, 1.6, 0), 1)
 			if get_world_3d().direct_space_state.intersect_ray(q).is_empty():
 				best = v
@@ -745,7 +947,7 @@ func _mark() -> void:
 	elif not best.marked:
 		best.marked = true
 		marks += 1
-		score += 30
+		score += 60 if Game.brigade == 1 else 30
 		_say("Гнездо: есть метка, %s." % best.info["name"], ["mark", _vname(best)])
 
 func _drop() -> void:
@@ -985,11 +1187,34 @@ func _give(p: Person) -> void:
 	_say(tr("Боец: готово, поставил: %s. Лети!") % ", ".join(got))
 
 # ---------- новый борт ----------
-func request_drone() -> void:
-	if drone.alive or drones_left <= 0 or ready_drone or _prep > 0.0:
+## Просит сосед по рации: видно и слышно, какой борт готовят.
+func request_drone(kind := "") -> void:
+	if drones_left <= 0 or ready_drone or _prep > 0.0 or (drone.alive and drone.armed):
 		return
+	if kind != "" and Game.DRONES.has(kind):
+		_want = kind
+	else:
+		_want = _spec_id
 	_prep = 9.0
-	sound.one("click")
+	sound.one("radio", -6.0)
+	var n := tr(Game.DRONES[_want]["name"])
+	var t := tr("Гнездо, запрашиваю борт «%s»") % n
+	if is_instance_valid(_desk):
+		_desk.mate_say(0, t)
+		Comms.speak(t)
+		get_tree().create_timer(3.2).timeout.connect(func() -> void:
+			if is_instance_valid(_desk):
+				_desk.mate_say(1, tr("Принял, готовим.")))
+	comms._line("Кедр: " + t)
+
+var _want := ""
+func _swap_kind() -> void:
+	if _want == "" or _want == _spec_id:
+		return
+	_spec_id = _want
+	_spec = Game.DRONES[_spec_id]
+	post.set_shader_parameter("recon", 1.0 if _spec["kind"] == "recon" else 0.0)
+	_kind_buttons()
 
 func _prepare(dt: float) -> void:
 	if _prep <= 0.0:
@@ -999,9 +1224,17 @@ func _prepare(dt: float) -> void:
 		_prep = -1.0
 		ready_drone = true
 		sound.say(["new"])
+		if drone.alive and not drone.armed:
+			# стоял на земле: старый борт убрали, поставили другой
+			_swap_kind()
+			_spawn_drone()
+			ready_drone = false
+			_say("Новый борт стоит на точке.")
 
 # ---------- карта ----------
 func toggle_map() -> void:
+	if off:
+		return
 	if _map_box == null:
 		_map_box = Control.new()
 		_map_box.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -1023,6 +1256,8 @@ func toggle_map() -> void:
 		_map_box.visible = false
 	_map_box.visible = not _map_box.visible
 	_hud.visible = not _map_box.visible
+	if me != null:
+		return
 	sticks.reset()
 	sticks._id = [-1, -1]
 	sticks.set_process_unhandled_input(not _map_box.visible)
@@ -1070,7 +1305,7 @@ func _do(a: String) -> void:
 				_mark()
 		"zoom":
 			if _spec["kind"] == "recon":
-				zoom = 1.0 if zoom > 6.0 else zoom * 2.0
+				zbar.set_z(1.0 if zoom > 99.0 else zoom * 2.0)
 		"menu":
 			if map_open():
 				toggle_map()
@@ -1083,6 +1318,26 @@ func _unhandled_input(e: InputEvent) -> void:
 	if not _ready_done:
 		return
 	var a := ""
+	if me != null:
+		if e is InputEventKey and e.pressed and not e.echo:
+			var k: String = {KEY_R: "reload", KEY_G: "nade", KEY_C: "crouch", KEY_Q: "aim", KEY_T: "radio", KEY_M: "map", KEY_ESCAPE: "menu"}.get(e.physical_keycode, "")
+			if k != "":
+				me.act(k, true)
+			if e.physical_keycode == KEY_V:
+				comms.talk(true)
+		elif e is InputEventKey and not e.pressed and e.physical_keycode == KEY_V:
+			comms.talk(false)
+		elif e is InputEventJoypadButton and e.pressed:
+			var k: String = {JOY_BUTTON_X: "reload", JOY_BUTTON_B: "crouch", JOY_BUTTON_LEFT_SHOULDER: "nade", JOY_BUTTON_Y: "radio", JOY_BUTTON_BACK: "map", JOY_BUTTON_START: "menu"}.get(e.button_index, "")
+			if k != "":
+				me.act(k, true)
+		return
+	if e is InputEventKey and e.physical_keycode == KEY_V and not e.echo:
+		comms.talk(e.pressed)
+		return
+	if e is InputEventKey and e.pressed and not e.echo and e.physical_keycode == KEY_T:
+		comms.toggle()
+		return
 	if e is InputEventKey and e.pressed and not e.echo:
 		a = {KEY_SPACE: "take", KEY_G: "goggles", KEY_M: "map", KEY_R: "radio", KEY_Q: "mode", KEY_E: "act", KEY_Z: "zoom", KEY_ESCAPE: "menu"}.get(e.physical_keycode, "")
 	elif e is InputEventJoypadButton and e.pressed:
@@ -1095,6 +1350,8 @@ func _unhandled_input(e: InputEvent) -> void:
 
 ## За мирных: жёсткий выговор и понижение в звании. Из вылета не выгоняют.
 func _civil() -> void:
+	if _npc_boom:
+		return
 	civ_hit += 1
 	var now := Time.get_ticks_msec() / 1000.0
 	# один взрыв = одно взыскание
@@ -1121,6 +1378,8 @@ func ground_shot(a: Vector3, b: Vector3) -> void:
 		sound.one("shot", clampf(-12.0 - d * 0.06, -34, -12), randf_range(0.85, 1.1))
 
 func _ally() -> void:
+	if _npc_boom:
+		return
 	ally_hit += 1
 	score -= 200
 	_say("Гнездо: ты что творишь, это свои!", ["ally"])
@@ -1225,7 +1484,11 @@ func _physics_process(dt: float) -> void:
 	wind.t += dt
 	if drone._auto > 0.0 and not sticks.spring_throttle:
 		sticks._thr = 1.0 / float(_spec["twr"])
-	drone.stick = Vector4(0, 0, 0, 0.5) if off or map_open() else sticks.out
+	if me != null:
+		drone.global_position = me.eye()
+		world.near_shells(me.global_position)
+		return
+	drone.stick = Vector4(0, 0, 0, 0.5) if off or map_open() or comms.open else sticks.out
 	world.near_shells(drone.global_position)
 	_resupply(dt)
 	if drone.alive and drone.armed and drone._auto <= 0.0 and drone.linear_velocity.length() < 0.4 and drone._ground() < 0.35:
@@ -1265,14 +1528,14 @@ func _tick_all(dt: float) -> void:
 		v.acc += dt
 		if v.dead:
 			continue
-		var d := v.global_position.distance_to(eye)
+		var d := minf(v.global_position.distance_to(eye), v.global_position.distance_to(_aim_at))
 		if d < 160.0 or (d < 420.0 and (i + _frame) % 4 == 0) or ((i + _frame) % 16 == 0):
 			v.tick(minf(v.acc, 0.5), d)
 			v.acc = 0.0
 	for p in persons:
 		i += 1
 		p.acc += dt
-		var d := p.global_position.distance_to(eye)
+		var d := minf(p.global_position.distance_to(eye), p.global_position.distance_to(_aim_at) + 60.0)
 		if d < 70.0 or (d < 200.0 and (i + _frame) % 3 == 0) or ((i + _frame) % 24 == 0):
 			p.tick(minf(p.acc, 0.6), d)
 			p.acc = 0.0
@@ -1423,6 +1686,33 @@ func _column(road_i: int, kind: int, n: int, at_end: bool, start := 0, once := f
 	for v: Vehicle in group:
 		v.convoy = group
 
+var _nh := 6.0
+## Дом взят или штурм сорвался: отряд едет к следующему.
+func _next_house(dt: float) -> void:
+	if assault.active:
+		_nh = 6.0
+		return
+	_nh -= dt
+	if _nh <= 0.0 and assault.begin():
+		_nh = 6.0
+		if me.alive:
+			me.place(assault._from)
+			me.ammo = Trooper.MAG
+			me.mags = 7
+			me.nades = 3
+			me.supports = 2
+			me.hp = 100.0
+		me.order_txt = tr("Приказ: взять дом вместе с отрядом")
+
+const CREW_LINES := ["Вижу колонну, работаю.", "Связь сыплет, набираю высоту.", "Есть попадание!", "Батарея садится, веду домой.", "Чисто, иду дальше.", "Меняю винты, минуту."]
+func _crew_talk(dt: float) -> void:
+	if not off:
+		return
+	_crew_t -= dt
+	if _crew_t <= 0.0 and is_instance_valid(_desk):
+		_crew_t = randf_range(14, 30)
+		_desk.mate_say(randi() % 2, tr(CREW_LINES[randi() % CREW_LINES.size()]))
+
 func _process(dt: float) -> void:
 	if not _ready_done or ended or not is_instance_valid(drone):
 		return
@@ -1434,6 +1724,12 @@ func _process(dt: float) -> void:
 	_front_line(dt)
 	_boarding(dt)
 	_prepare(dt)
+	if me != null:
+		_task.text = assault.line()
+		_task.visible = _task.text != ""
+		_next_house(dt)
+		return
+	_crew_talk(dt)
 	if off:
 		sound.update(dt, drone, 0.0, false)
 	if off and _dead_cam:
@@ -1452,6 +1748,7 @@ func _process(dt: float) -> void:
 				_rest = 7.0
 				_say("Гнездо: борт потерян. Сними очки и запроси новый.")
 			elif drones_left > 0:
+				_swap_kind()
 				_spawn_drone()
 				loss = 0.0
 				if tutor:
@@ -1508,7 +1805,44 @@ func _camera(dt: float) -> void:
 	var vib := 0.0 if not strike else drone.throttle_now() * (0.0022 if drone.parts["prop"] else 0.014) + _shake * 0.06 + drone._shake_t * 0.05
 	var j := Vector3(randf_range(-vib, vib), randf_range(-vib, vib), randf_range(-vib, vib))
 	cam.global_transform = Transform3D(b * Basis.from_euler(Vector3(deg_to_rad(cam_tilt) + j.x, j.y, j.z)), drone.global_position + b * Vector3(0, 0.07, -drone._arm * 0.8))
-	cam.fov = lerpf(cam.fov, (84.0 if strike else 58.0) / zoom, clampf(dt * 8.0, 0, 1))
+	_zoom_now = lerpf(_zoom_now, zoom, clampf(dt * 12.0, 0, 1))
+	if strike or _zoom_now < 12.0:
+		cam.projection = Camera3D.PROJECTION_PERSPECTIVE
+		cam.near = 0.06
+		cam.fov = clampf((84.0 if strike else 58.0) / (1.0 if strike else _zoom_now), 2.0, 116.0)
+	else:
+		# сильное увеличение: угол меньше градуса, обычная камера так не умеет
+		cam.set_frustum(2.0 * 1.0 * tan(deg_to_rad(29.0)) / _zoom_now, Vector2.ZERO, 1.0, 2400.0)
+	_spot(dt)
+
+var _zoom_now := 1.0
+var _spot_t := 0.0
+## Куда смотрит зум: люди и техника там живут и видны, хотя до них километр.
+func _spot(dt: float) -> void:
+	_spot_t -= dt
+	if _spot_t > 0.0:
+		return
+	_spot_t = 0.25
+	_aim_at = Vector3.INF
+	if _spec["kind"] == "recon" and _zoom_now > 2.5:
+		var a := cam.global_position
+		var r := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(a, a - cam.global_basis.z * 2200.0, 1))
+		if not r.is_empty():
+			_aim_at = r["position"]
+	for n in _far_seen.keys():
+		if not is_instance_valid(n) or _aim_at == Vector3.INF or n.global_position.distance_to(_aim_at) > 150.0:
+			if is_instance_valid(n):
+				for m in n.find_children("*", "GeometryInstance3D", true, false):
+					m.visibility_range_end = _far_seen[n]
+			_far_seen.erase(n)
+	if _aim_at == Vector3.INF:
+		return
+	for l in [persons, vehicles]:
+		for n: Node3D in l:
+			if not _far_seen.has(n) and n.global_position.distance_to(_aim_at) < 120.0:
+				_far_seen[n] = 180.0 if n is Person else 520.0
+				for m in n.find_children("*", "GeometryInstance3D", true, false):
+					m.visibility_range_end = 0.0
 
 func _hud_update() -> void:
 	var p := drone.global_position
@@ -1520,7 +1854,7 @@ func _hud_update() -> void:
 		"mode": "EASY" if drone.assist and _spec["kind"] == "strike" else "AIR" if drone.acro and _spec["kind"] == "strike" else "ANGL" if _spec["kind"] == "strike" else "POS", "time": drone.flight_time, "name": _spec["osd"],
 		"speed": drone.linear_velocity.length() * 3.6, "alt": p.y - world.home.y, "home": Vector2(to.x, to.z).length(),
 		"home_dir": atan2(to.x, -to.z) + yaw,
-		"extra": "X%d" % int(zoom) if _spec["kind"] == "recon" else "DROP%d" % bombs if _spec["kind"] == "bomber" else ""}
+		"extra": ("%.1fX" if zoom < 10.0 else "%.0fX") % zoom if _spec["kind"] == "recon" else "DROP%d" % bombs if _spec["kind"] == "bomber" else ""}
 	var w := ""
 	if _dead_cam: w = "NO SIGNAL"
 	elif not drone.armed: w = "DISARMED"
@@ -1807,6 +2141,175 @@ func _test_new() -> void:
 	_hud.visible = false
 	_spawn_drone()
 
+func _test_12() -> void:
+	printerr("PHYS parse ", Comms.parse("Гнездо, запрашиваю борт на оптоволокне", false), Comms.parse("заходим в дом", true), Comms.parse("где РЭБ?", false), Comms.parse("привет", true), Comms.parse("прикрой меня", true))
+	var wv := AudioStreamWAV.new()
+	wv.format = AudioStreamWAV.FORMAT_16_BITS
+	wv.stereo = true
+	wv.mix_rate = 48000
+	var pcm := PackedByteArray()
+	pcm.resize(48000 * 4)
+	wv.data = pcm
+	var pk := Comms.pack(wv)
+	printerr("PHYS wav ", pk.size(), " ", pk.slice(0, 4).get_string_from_ascii(), " ", pk.decode_u32(24), " ", pk.slice(36, 40).get_string_from_ascii())
+	# зум разведчика
+	_want = "recon"
+	_swap_kind()
+	_spawn_drone()
+	drone.freeze = true
+	drone.global_position = world.on(world.city.x, world.city.y, 60.0) + Vector3(500, 60, 300)
+	var to := world.on(world.city.x, world.city.y, 8.0) - drone.global_position
+	drone.rotation = Vector3(0, atan2(-to.x, -to.z), 0)
+	cam_tilt = rad_to_deg(atan2(to.y, Vector2(to.x, to.z).length()))
+	_hud.visible = true
+	osd.visible = true
+	_layers[0].visible = true
+	for z in [0.5, 1.0, 20.0, 200.0]:
+		zbar.set_z(z)
+		for q in 4:
+			_camera(1.0)
+		_spot_t = 0.0
+		_spot(0.1)
+		_tick_all(0.1)
+		_hud_update()
+		var ok := cam.get_camera_projection()
+		printerr("PHYS zoom ", z, " fov ", snappedf(ok.get_fov(), 0.001), " seen far ", _far_seen.size(), " aim ", _aim_at != Vector3.INF)
+		await _snap("clear_zoom%d" % int(z * 10))
+	cam.projection = Camera3D.PROJECTION_PERSPECTIVE
+	cam.near = 0.06
+	zoom = 1.0
+	_zoom_now = 1.0
+	_spot_t = 0.0
+	_spot(0.1)
+	for k in ["bomber", "fiber", "fpv7"]:
+		_want = k
+		_swap_kind()
+		printerr("PHYS kind ", k, " ", _spec["kind"], " ui ", _kind_ui.size())
+	_spawn_drone()
+	await _snap("clear_hud")
+	comms.toggle()
+	comms._line("Ты: где РЭБ?")
+	await _snap("clear_comms")
+	printerr("PHYS comms open ", comms.open)
+	comms.toggle()
+	# лестница: пройти пешком с первого этажа на второй
+	assault._used.clear()
+	var ok_b := assault.begin() or assault.active
+	be_trooper()
+	printerr("PHYS trooper ", me.alive, " assault ", ok_b, " from ", int(me.global_position.distance_to(assault.place)))
+	for q in 20:
+		await get_tree().physics_frame
+	await _snap("clear_trooper")
+	me.aim = true
+	for q in 40:
+		await get_tree().physics_frame
+	await _snap("clear_trooper_aim")
+	me.aim = false
+	var kh: Khrush = null
+	for q in world.khr:
+		if q._dmg < 0.3 and q._floors >= 4:
+			kh = q
+			break
+	kh.shell.detail(true)
+	var cx := (2 - kh._bays * 0.5 + 0.5) * Khrush.BAY
+	me.global_position = kh.global_transform * Vector3(cx - 0.0, 0.9, -9.0)
+	me.velocity = Vector3.ZERO
+	var fw := kh.global_basis.z
+	me.yaw = atan2(-fw.x, -fw.z)
+	me.mv = Vector2(0, -0.8)
+	for q in 200:
+		kh.shell.detail(true)
+		await get_tree().physics_frame
+		if (kh.global_transform.affine_inverse() * me.global_position).z > -3.0:
+			break
+	var lp := kh.global_transform.affine_inverse() * me.global_position
+	printerr("PHYS entry z ", snappedf(lp.z, 0.1), " y ", snappedf(lp.y, 0.1), " inside ", me.inside(kh))
+	await _snap("clear_trooper_in")
+	me.global_position = kh.global_transform * Vector3(cx - 0.8, 0.45, -0.35)
+	me.velocity = Vector3.ZERO
+	me.yaw = atan2(fw.x, fw.z)
+	await _snap("clear_stairs")
+	for q in 260:
+		await get_tree().physics_frame
+		if me.global_position.y - kh.global_position.y > 2.8:
+			break
+	lp = kh.global_transform.affine_inverse() * me.global_position
+	printerr("PHYS stairs y ", snappedf(lp.y, 0.01), " z ", snappedf(lp.z, 0.1))
+	me.mv = Vector2.ZERO
+	# стрельба
+	me.place(assault._from)
+	var tg: Person = assault.foe[0]
+	tg.global_position = me.global_position + Vector3(0, 0, -12)
+	tg.global_position.y = world.h(tg.global_position.x, tg.global_position.z)
+	for q in 10:
+		await get_tree().physics_frame
+	for q in 160:
+		var dv := tg.global_position + Vector3(0, 1.1, 0) - me.eye()
+		me.yaw = atan2(-dv.x, -dv.z)
+		me.pitch = atan2(dv.y, Vector2(dv.x, dv.z).length())
+		me.firing = true
+		await get_tree().physics_frame
+		if tg.state == Person.DEAD:
+			break
+	me.firing = false
+	printerr("PHYS shot foe dead ", tg.state == Person.DEAD, " ammo ", me.ammo, " kills ", me.kills)
+	var sh: Person = null
+	for p in assault.foe:
+		if is_instance_valid(p) and p.state != Person.DEAD:
+			sh = p
+	sh.global_position = me.global_position + Vector3(14, 0, 0)
+	sh.rotation.y = atan2(-(me.global_position - sh.global_position).x, -(me.global_position - sh.global_position).z)
+	var hp0 := me.hp
+	for q in 120:
+		sh.state = Person.IDLE if sh.state == Person.HIDE else sh.state
+		sh.tick(0.1, 14.0)
+		if me.hp < hp0:
+			break
+	printerr("PHYS foe shoots me ", me.hp < hp0, " hp ", int(me.hp))
+	for a in ["push", "flank", "storm", "follow", "grenade"]:
+		radio_act(a, "")
+	printerr("PHYS order ", me.order_txt)
+	local_order()
+	brain.think()
+	var fires := {}
+	for p in assault.own + assault.foe:
+		if is_instance_valid(p):
+			fires[p.fire] = int(fires.get(p.fire, 0)) + 1
+	printerr("PHYS fire modes ", fires, " groups ", brain._groups.size())
+	brain._done(HTTPRequest.RESULT_SUCCESS, 200, PackedStringArray(), JSON.stringify({"orders": {"g%d" % (brain._groups.size() - 1): "storm/hold"}}).to_utf8_buffer())
+	var br := 0
+	for p in assault.foe:
+		br += int(is_instance_valid(p) and p.breach and p.fire == "hold")
+	printerr("PHYS nn storm ", br)
+	await throw_nade(me.eye(), Vector3(0, 5, -14), true)
+	for q in 1200:
+		for pl in [assault.own, assault.foe]:
+			for pp: Person in pl:
+				if is_instance_valid(pp):
+					pp.tick(0.15, 60.0)
+		if q % 40 == 0:
+			brain.think()
+		if assault.active:
+			assault.step(0.15)
+		else:
+			break
+	printerr("PHYS nn assault end active ", assault.active, " hold ", snappedf(assault.hold, 0.01), " wins ", assault.wins)
+	me.hurt(500.0)
+	printerr("PHYS me down ", not me.alive, " lives ", me.lives)
+	me._revive()
+	printerr("PHYS me back ", me.alive, " hp ", me.hp)
+	me.queue_free()
+	me = null
+	_layers[0].visible = true
+	for c in _hud.get_children():
+		c.visible = true
+	_radio.visible = false
+	drone.collision_layer = 2
+	cam.make_current()
+	_hud.visible = false
+	osd.visible = false
+	_spawn_drone()
+
 func _autotest() -> void:
 	set_process(false)
 	if Game.autotest.begins_with("map_"):
@@ -1860,6 +2363,7 @@ func _autotest() -> void:
 					_look(v.global_position + v.global_basis * (Vector3(1.0, 0.55, -1.0) * maxf(v._size.z * 1.0, 2.6)), v.global_position + Vector3(0, v._size.y * 0.45, 0))
 					await _snap(id + "_v_" + k)
 					break
+		await _test_12()
 		await _test_new()
 		# лёгкий режим: взлёт, вперёд, стоп
 		drone.takeoff()

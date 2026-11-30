@@ -258,7 +258,7 @@ func _make_terrain(rain: float) -> void:
 	var m := ShaderMaterial.new()
 	m.shader = load("res://shaders/terrain.gdshader")
 	for k in [["grass_a", "leafy_grass", "Diffuse"], ["grass_n", "leafy_grass", "nor_gl"], ["dirt_a", "brown_mud_leaves_01", "Diffuse"],
-			["dirt_n", "brown_mud_leaves_01", "nor_gl"], ["soil_a", "dirt_aerial_03", "Diffuse"], ["road_a", "asphalt_02", "Diffuse"]]:
+			["dirt_n", "brown_mud_leaves_01", "nor_gl"], ["soil_a", "dirt_aerial_03", "Diffuse"], ["road_a", "clean_asphalt", "Diffuse"], ["road_n", "clean_asphalt", "nor_gl"], ["dry_a", "withered_grass", "Diffuse"]]:
 		m.set_shader_parameter(k[0], Mats.tex(k[1], k[2]))
 	m.set_shader_parameter("mixmap", ImageTexture.create_from_image(mix_img))
 	m.set_shader_parameter("world_size", SIZE)
@@ -576,11 +576,47 @@ func _cells(k: String, mesh: Mesh, cs: float, end: float, shadow: bool, begin :=
 		var mi := MultiMeshInstance3D.new()
 		mi.multimesh = mm
 		mi.position = o
+		if k == "grass" or k.begins_with("shrub"):
+			mi.material_override = _sway(k, mesh)
 		mi.visibility_range_end = end
 		mi.visibility_range_begin = begin
 		if not shadow:
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(mi)
+
+var _sw := {}
+func _sway(k: String, mesh: Mesh) -> Material:
+	if not _sw.has(k):
+		var src := mesh.surface_get_material(0) as StandardMaterial3D
+		if src == null or src.albedo_texture == null or mesh.get_surface_count() > 1:
+			_sw[k] = null
+		else:
+			var m := ShaderMaterial.new()
+			m.shader = load("res://shaders/sway.gdshader")
+			m.set_shader_parameter("tex", src.albedo_texture)
+			m.set_shader_parameter("tint", src.albedo_color)
+			m.set_shader_parameter("snow", float(cfg["snow"]))
+			_sw[k] = m
+	return _sw[k]
+
+## Разметка: прерывистая осевая и сплошные по краям городских улиц.
+func _marks() -> void:
+	var white := Mats.flat(Color(0.62, 0.62, 0.58), 0.95)
+	for st in streets:
+		var d := (st[2] - st[0]).normalized()
+		var l := st[0].distance_to(st[2])
+		var t := 6.0
+		while t < l - 6.0:
+			var p := st[0] + d * t
+			var cross := false
+			for o in streets:
+				cross = cross or (o != st and dist_line(p, o) < 5.5)
+			if not cross:
+				_part(on(p.x, p.y, 0.025), Vector3(2.6, 0.03, 0.13), white, -d.angle())
+			else:
+				# зебра перед перекрёстком
+				pass
+			t += 6.5
 
 # Мелочь (брёвна, столбы, заборы, брустверы) склеивается в крупные куски по материалу.
 var _bake := {}
@@ -959,6 +995,7 @@ func _make_city() -> void:
 	for i in 9:
 		_shop(city + d * (-270.0 + i * 66.0) + s * (13.5 if i % 2 == 0 else -13.5), d if i % 2 == 0 else -d, i)
 	_street_stuff(d)
+	_marks()
 	# машины у тротуаров
 	for st in streets:
 		var dd := (st[2] - st[0]).normalized()
@@ -1067,7 +1104,7 @@ func _street_stuff(_d: Vector2) -> void:
 		var n := dir.orthogonal()
 		var l := st[0].distance_to(st[2])
 		# тротуары с бордюром, разорваны на перекрёстках
-		var slab := Mats.world("grey_plaster_02", 2.0, Color(1.25, 1.25, 1.23))
+		var slab := Mats.world("pavement_03", 2.4, Color(1.05, 1.08, 1.12))
 		var curb := Mats.flat(Color(0.48, 0.47, 0.44))
 		var tt := 4.0
 		while tt < l - 4.0:
@@ -1197,7 +1234,7 @@ func _make_trees() -> void:
 		if _n1.get_noise_2dv(p * 5.0) > -0.05 and _tree_ok(p):
 			put(["shrub_a", "shrub_b"][i % 2], p.x, p.y, rng.randf() * TAU, rng.randf_range(0.5, 1.3), 0.1)
 	# трава возле важных мест
-	for i in [2500, 6000, 12000][clampi(Game.quality, 0, 2)]:
+	for i in [3000, 9000, 22000][clampi(Game.quality, 0, 2)]:
 		var c: Vector2 = [Vector2(home.x, home.z), Vector2(bases[0].x, bases[0].z), center, Vector2(bases[1].x, bases[1].z), city, Vector2(bases[2].x, bases[2].z), m2(-420, 250)][i % 7]
 		var p := c + Vector2(rng.randfn(0, 75), rng.randfn(0, 75))
 		if absf(p.x) < 985 and absf(p.y) < 985 and not on_road(p):

@@ -23,6 +23,11 @@ window/vsync/vsync_mode=1
 window/stretch/aspect="expand"
 window/handheld/orientation=4
 
+[audio]
+
+driver/enable_input=true
+general/text_to_speech=true
+
 [input_devices]
 
 pointing/emulate_touch_from_mouse=true

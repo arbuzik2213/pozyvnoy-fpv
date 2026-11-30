@@ -5,7 +5,8 @@ extends Node
 
 const URL := "https://zona-ai.pidruchnyky.workers.dev"
 const EVERY := 14.0
-const ACTS := {"soldiers": ["hold", "cover", "hide", "spread", "hunt"], "convoy": ["drive", "speed", "detour", "dismount"], "civil": ["work", "shelter", "flee"], "attack": ["push", "flank", "hold", "back"], "defend": ["push", "flank", "hold", "back"]}
+const ACTS := {"soldiers": ["hold", "cover", "hide", "spread", "hunt"], "convoy": ["drive", "speed", "detour", "dismount"], "civil": ["work", "shelter", "flee"], "attack": ["push", "flank", "hold", "back", "storm", "grenade"], "defend": ["push", "flank", "hold", "back", "storm", "grenade"]}
+const FIRE := ["free", "aimed", "suppress", "hold"]
 var f: Node
 var online := false
 var asked := 0
@@ -30,7 +31,9 @@ func _process(dt: float) -> void:
 	if _t > 0.0 or _busy or f == null or f.ended or f.tutor != null or not is_instance_valid(f.drone):
 		return
 	# сервер молчит: спрашиваем реже, бережём батарею
-	_t = EVERY * (1.0 if _fails < 3 else 5.0)
+	# рядом штурм: группам нужны частые решения
+	var fight: bool = f.assault.active and f.drone.global_position.distance_to(f.assault.place) < 450.0
+	_t = (5.0 if fight else EVERY) * (1.0 if _fails < 3 else 5.0)
 	think()
 
 func think() -> void:
@@ -83,7 +86,7 @@ func collect() -> Array:
 		cells[k].append(p)
 	var keys := cells.keys()
 	keys.sort_custom(func(a: String, b: String) -> bool: return cells[a][0].global_position.distance_to(eye) < cells[b][0].global_position.distance_to(eye))
-	for k in keys.slice(0, 4):
+	for k in keys.slice(0, 2 if f.assault.active else 4):
 		var l: Array = cells[k]
 		var seen := 0.0
 		for p: Person in l:
@@ -98,8 +101,21 @@ func collect() -> Array:
 			cons.append(lead)
 			_add(out, "convoy", v.convoy if not v.convoy.is_empty() else [v], v.global_position, eye, flying, v._seen)
 	if f.assault.active:
-		_add(out, "attack", f.assault.own, f.assault.place, eye, flying, f.assault.hold)
-		_add(out, "defend", f.assault.foe, f.assault.place, eye, flying, f.assault.hold)
+		for side in ["attack", "defend"]:
+			for t in 2:
+				var l: Array = (f.assault.own if side == "attack" else f.assault.foe).filter(func(p: Person) -> bool: return is_instance_valid(p) and p.team == t and p.state != Person.DEAD)
+				# свою группу игрока-штурмовика нейросеть ведёт через командира
+				if l.is_empty() or (side == "attack" and t == 0 and f.me != null):
+					continue
+				var d := 0.0
+				var foes := {}
+				for p: Person in l:
+					d += p.flat_dist(f.assault.place) / l.size()
+					if is_instance_valid(p._foe):
+						foes[p._foe] = true
+				_add(out, side, l, f.assault.place, eye, flying, f.assault.hold)
+				out[-1]["dist"] = int(d)
+				out[-1]["foes"] = foes.size()
 	return out
 
 func _add(out: Array, kind: String, l: Array, p: Vector3, eye: Vector3, flying: bool, x: float) -> void:
@@ -127,15 +143,23 @@ func local(g: Dictionary) -> String:
 				return "detour"
 			return "speed" if aware else "drive"
 		"attack":
-			return "back" if int(g["n"]) < 2 else ["push", "flank", "push"][randi() % 3]
+			if int(g["n"]) < 2:
+				return "back/aimed"
+			if int(g["dist"]) < 32 and int(g["foes"]) < 3:
+				return "storm/free"
+			if int(g["foes"]) > 2:
+				return "hold/suppress" if randf() < 0.5 else "grenade/free"
+			return ["push/suppress", "flank/aimed", "push/free"][randi() % 3]
 		"defend":
-			return "hold" if randf() < 0.6 else "flank"
+			return "storm/aimed" if randf() < 0.25 else "hold/suppress" if randf() < 0.6 else "flank/free"
 	return ""
 
 func act(id: String, a: String) -> void:
 	if not _groups.has(id):
 		return
-	if not a in ACTS[_groups[id][0]]:
+	var kind: String = _groups[id][0]
+	var w := a.split("/")
+	if not w[0] in ACTS[kind] or (w.size() > 1 and not w[1] in FIRE):
 		return
 	applied += 1
 	for n in _groups[id][1]:

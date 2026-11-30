@@ -25,6 +25,12 @@ var hp := 3
 var pace := 1.0          # старики ходят медленнее
 var _foe: Person
 var boarding: Vehicle
+var team := 0             # огневая группа в отряде
+var fire := "free"       # огонь решает нейросеть: free aimed suppress hold
+var breach := false       # приказ заходить в дом
+var follow := false
+var _last := Vector3.INF  # где видел врага
+var _at_me := false
 var kit := {}             # что несёт свой боец: bat, parts
 var helping := false
 var _inside := false
@@ -167,6 +173,8 @@ func _decide() -> void:
 	if squad == null and role == "ally":
 		_patrol()
 		return
+	if role == "soldier" and _see_me():
+		return
 	if role != "ally":
 		_sense()
 	var d: Drone = flight.drone
@@ -209,6 +217,33 @@ func _decide() -> void:
 			goal = _cover(d.global_position)
 	elif seen < 0.25:
 		_patrol()
+
+## Видит игрока-штурмовика: стреляет, прячется, меняет место.
+func _see_me() -> bool:
+	_at_me = false
+	var m: Trooper = flight.me
+	if m == null or not m.alive:
+		return false
+	var to := m.global_position - global_position
+	var d := to.length()
+	if d > 95.0 or ((-global_basis.z).dot(to / maxf(d, 0.1)) < 0.1 and d > 14.0 and seen < 0.6):
+		return false
+	if not los(m.eye()):
+		return false
+	seen = maxf(seen, 1.0)
+	_last = m.global_position
+	if squad != null and fire == "hold" and d > 18.0:
+		return false
+	# наступают: сближаются перебежками, раненые отходят
+	if _rng.randf() < 0.10:
+		state = ALERT
+		goal = _cover(m.eye()) if hp < 2 or _rng.randf() < 0.5 else global_position + Vector3(to.x, 0, to.z).normalized().rotated(Vector3.UP, _rng.randf_range(-0.8, 0.8)) * 9.0
+		return true
+	if state == ALERT and flat_dist(goal) > 1.5 and _rng.randf() < 0.8:
+		return true
+	_at_me = true
+	state = SHOOT
+	return true
 
 ## Бежать в ближайший дом. Со стороны не видно, в каком именно укрылись.
 func _seek_house() -> bool:
@@ -267,6 +302,14 @@ func _peek(on: bool) -> void:
 func _hidden(dt: float, dist: float) -> void:
 	_hid -= dt * (1.0 if dist > 70.0 else 0.25)
 	_peek(dist < 55.0)
+	var m: Trooper = flight.me
+	if m != null and m.alive and role == "soldier" and _inside and dist < 22.0:
+		_cool -= dt
+		if _cool <= 0.0 and los(m.eye()):
+			_face(Vector3(m.global_position.x - global_position.x, 0, m.global_position.z - global_position.z).normalized(), 0.5)
+			_play("Aim")
+			_cool = _rng.randf_range(0.18, 0.9)
+			m.shot_from(global_position + Vector3(0, 1.4, 0), skill)
 	if _hid <= 0.0:
 		_peek(false)
 		if _inside:
@@ -282,6 +325,20 @@ func _hidden(dt: float, dist: float) -> void:
 
 ## Бой с пехотой: найти противника, залечь и стрелять или сделать перебежку.
 func _battle() -> void:
+	if breach and mine == (role == "ally"):
+		if flat_dist(squad.place) < 13.0 or (_run_t > 12.0 and flat_dist(squad.place) < 24.0):
+			_run_t = 0.0
+			_shelter = squad.place
+			_enter()
+			return
+		_run_t += 0.26
+		state = FLEE
+		if _det <= 0.0:
+			goal = squad.place
+		return
+	if follow and mine and flight.me != null and _foe == null and flat_dist(flight.me.global_position) > 9.0:
+		goal = flight.me.global_position + Vector3(_rng.randf_range(-4, 4), 0, _rng.randf_range(-4, 4))
+		state = ALERT
 	_look -= 0.25
 	if _look <= 0.0 or not is_instance_valid(_foe) or _foe.state == DEAD or _foe.state == HIDE:
 		_look = _rng.randf_range(0.8, 1.8)
@@ -293,6 +350,11 @@ func _battle() -> void:
 				if l < best and los(p.global_position + Vector3(0, 1.2, 0)):
 					best = l
 					_foe = p
+	if _foe != null:
+		_last = _foe.global_position
+	if fire == "suppress" and _foe == null and _last != Vector3.INF and state != ALERT:
+		state = SHOOT
+		return
 	if _foe != null and (state != ALERT or flat_dist(goal) < 1.5 or _rng.randf() < 0.1):
 		state = SHOOT
 		# постоял, пострелял, сменил место
@@ -310,14 +372,21 @@ func _fire_at(p: Person) -> void:
 	_face(Vector3(to.x, 0, to.z).normalized(), 0.2)
 	if _cool > 0.0:
 		return
+	# не стрелять без нужды: только если враг совсем рядом
+	if fire == "hold" and to.length() > 14.0:
+		return
 	if _burst <= 0:
-		_burst = _rng.randi_range(2, 5)
-		_cool = _rng.randf_range(0.8, 2.2)
+		_burst = _rng.randi_range(6, 10) if fire == "suppress" else 2 if fire == "aimed" else _rng.randi_range(2, 5)
+		_cool = _rng.randf_range(0.5, 1.1) if fire == "suppress" else _rng.randf_range(0.8, 2.2)
 		return
 	_burst -= 1
 	_cool = 0.11
+	# под плотным огнём враг прижат
+	if fire == "suppress" and p.state == SHOOT and _rng.randf() < 0.12:
+		p.state = ALERT
+		p.goal = p._cover(global_position + Vector3(0, 1.4, 0))
 	flight.ground_shot(global_position + Vector3(0, 1.4, 0), p.global_position + Vector3(_rng.randfn(0, 0.7), _rng.randf_range(0.4, 1.7), _rng.randfn(0, 0.7)))
-	if _rng.randf() < (0.075 if mine else 0.05) * (0.5 + skill) * (1.0 - to.length() / 130.0):
+	if _rng.randf() < (0.075 if mine else 0.05) * (1.5 if fire == "aimed" else 0.55 if fire == "suppress" else 1.0) * (0.5 + skill) * (1.0 - to.length() / 130.0):
 		p.hp -= 1
 		if p.hp <= 0:
 			p.die()
@@ -348,6 +417,12 @@ func _to_house() -> void:
 var _run_t := 0.0
 ## Приказ от нейросети или местных правил.
 func order(a: String) -> void:
+	if a.contains("/"):
+		fire = a.get_slice("/", 1)
+		a = a.get_slice("/", 0)
+	if squad != null:
+		breach = a == "storm"
+		follow = a == "follow"
 	if boarding != null or helping or state == HIDE or state == DEAD:
 		return
 	match a:
@@ -372,6 +447,10 @@ func order(a: String) -> void:
 			if state == IDLE and _ord_t <= 0.0 and grid < 0:
 				_ord_t = 40.0
 				_errand()
+		"grenade":
+			if squad != null and is_instance_valid(_foe) and _foe.state != DEAD and flat_dist(_foe.global_position) < 38.0 and flat_dist(_foe.global_position) > 9.0 and _rng.randf() < 0.4:
+				var v := _foe.global_position - global_position
+				flight.throw_nade(global_position + Vector3(0, 1.7, 0), v / 1.5 + Vector3(0, 6.6, 0), false)
 		"push", "flank", "back":
 			if squad != null and state != SHOOT:
 				var to := squad.place - global_position
@@ -551,6 +630,25 @@ func _face(dir: Vector3, k: float) -> void:
 	rotation.y = lerp_angle(rotation.y, atan2(-dir.x, -dir.z), clampf(k, 0, 1))
 
 func _shoot() -> void:
+	if _at_me:
+		var m: Trooper = flight.me
+		_face(Vector3(m.global_position.x - global_position.x, 0, m.global_position.z - global_position.z).normalized(), 0.2)
+		if _cool > 0.0:
+			return
+		if _burst <= 0:
+			_burst = _rng.randi_range(2, 5)
+			_cool = _rng.randf_range(0.7, 1.9)
+			return
+		_burst -= 1
+		_cool = 0.11
+		m.shot_from(global_position + Vector3(0, 1.4, 0), skill)
+		return
+	if squad != null and fire == "suppress" and not is_instance_valid(_foe) and _last != Vector3.INF:
+		if _cool <= 0.0:
+			_cool = 0.16 if _rng.randf() < 0.8 else 1.3
+			_face(Vector3(_last.x - global_position.x, 0, _last.z - global_position.z).normalized(), 0.2)
+			flight.ground_shot(global_position + Vector3(0, 1.4, 0), _last + Vector3(_rng.randfn(0, 1.2), _rng.randf_range(0.4, 2.0), _rng.randfn(0, 1.2)))
+		return
 	if squad != null and is_instance_valid(_foe) and _foe.state != DEAD:
 		_fire_at(_foe)
 		return
