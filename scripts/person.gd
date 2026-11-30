@@ -144,7 +144,7 @@ func _wear_helmet(m: Node) -> void:
 	mi.mesh = _hm
 	mi.material_override = Mats.world("brown_mud_leaves_01", 0.5, [Color(0.46, 0.50, 0.32), Color(0.52, 0.47, 0.35), Color(0.40, 0.42, 0.36)][_rng.randi() % 3])
 	var inv: Basis = (a.get_meta("rest") as Basis).inverse()
-	mi.transform = Transform3D(inv * Basis(Vector3.RIGHT, 0.08), inv * Vector3(0, 0.115, 0.012))
+	mi.transform = Transform3D(inv * Basis(Vector3.RIGHT, 0.08), inv * Vector3(0, 0.095, 0.012))
 	mi.visibility_range_end = 90.0
 	a.add_child(mi)
 	_helm = mi
@@ -509,7 +509,7 @@ func _fire_at(p: Person) -> void:
 		p.state = ALERT
 		p.goal = p._cover(global_position + Vector3(0, 1.4, 0))
 	flight.ground_shot(global_position + Vector3(0, 1.4, 0), p.global_position + Vector3(_rng.randfn(0, 0.7), _rng.randf_range(0.4, 1.7), _rng.randfn(0, 0.7)))
-	if _rng.randf() < (0.075 if mine else 0.05) * (1.5 if fire == "aimed" else 0.55 if fire == "suppress" else 1.0) * (0.5 + skill) * (1.0 - to.length() / 130.0):
+	if _rng.randf() < (0.085 if mine else 0.05) * (1.5 if fire == "aimed" else 0.55 if fire == "suppress" else 1.0) * (0.5 + skill) * (1.0 - to.length() / 130.0):
 		p.hp -= 1
 		if p.hp <= 0:
 			p.die()

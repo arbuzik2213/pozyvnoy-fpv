@@ -2217,6 +2217,10 @@ func _test_new() -> void:
 			lf = p
 			break
 	drone.global_position = lf.global_position + Vector3(0, 40, 0)
+	lf.position = world.home + Vector3(6, 0, -6)
+	lf.position.y = world.h(lf.position.x, lf.position.z)
+	_layers[0].visible = false
+	drone.global_position = lf.global_position + Vector3(0, 40, 0)
 	lf.near = true
 	lf.visible = true
 	var acts := {}
@@ -2418,18 +2422,25 @@ func _test_12() -> void:
 		br += int(is_instance_valid(p) and p.breach and p.fire == "hold")
 	printerr("PHYS nn storm ", br)
 	await throw_nade(me.eye(), Vector3(0, 5, -14), true)
-	for q in 1200:
-		for pl in [assault.own, assault.foe]:
-			for pp: Person in pl:
-				if is_instance_valid(pp):
-					pp.tick(0.15, 60.0)
-		if q % 40 == 0:
-			brain.think()
-		if assault.active:
-			assault.step(0.15)
-		else:
-			break
-	printerr("PHYS nn assault end active ", assault.active, " hold ", snappedf(assault.hold, 0.01), " wins ", assault.wins)
+	var mt := me
+	me = null
+	for game in 5:
+		assault._end(false)
+		assault.begin()
+		var q := 0
+		while q < 2400 and assault.active:
+			q += 1
+			for pl in [assault.own, assault.foe]:
+				for pp: Person in pl.duplicate():
+					if is_instance_valid(pp):
+						pp.tick(0.1, 60.0)
+			if q % 50 == 0:
+				brain.think()
+			assault.step(0.1)
+		printerr("PHYS battle ", game, " t ", int(q * 0.1), " wins ", assault.wins, " hold ", snappedf(assault.hold, 0.01), " own ", assault._live(assault.own) + assault.own_left, " foe ", assault._live(assault.foe) + assault.foe_left)
+	me = mt
+	if not assault.active:
+		assault.begin()
 	me.hurt(500.0)
 	printerr("PHYS me down ", not me.alive, " lives ", me.lives)
 	me._revive()

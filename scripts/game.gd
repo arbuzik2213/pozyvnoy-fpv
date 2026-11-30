@@ -97,6 +97,7 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--shot="):
 			autotest = a.substr(7)
+			lang = "ru"
 			map = {"dusk": "ridge", "rain": "steppe", "windy": "winter"}.get(autotest, "delta")
 			if autotest.begins_with("map_"):
 				map = autotest.substr(4)

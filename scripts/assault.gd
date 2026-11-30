@@ -39,13 +39,14 @@ func begin() -> bool:
 	var a := randf() * TAU
 	_from = place + Vector3(cos(a), 0, sin(a)) * 75.0
 	own_left = 16
-	foe_left = 14
+	foe_left = 10
 	hold = 0.0
 	_said = false
 	active = true
 	_t = 0.0
 	for i in _cap():
-		_add(false)
+		if i < _cap() - 1:
+			_add(false)
 		_add(true)
 	# жители уходят от боя
 	for p: Person in f.persons:
@@ -146,10 +147,10 @@ func step(dt: float) -> void:
 		_said = true
 		f._say("Гнездо: наши заходят в дом, дожимай!", ["as_half"])
 	if _t <= 0.0:
-		_t = 5.0
+		_t = 6.0
 		if _live(own) < _cap() and own_left > 0:
 			_add(true)
-		if _live(foe) < _cap() and foe_left > 0:
+		if _live(foe) < _cap() - 1 and foe_left > 0:
 			_add(false)
 	if hold >= 1.0:
 		_end(true)
