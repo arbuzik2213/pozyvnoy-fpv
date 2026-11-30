@@ -1696,6 +1696,21 @@ func _clean_dead() -> void:
 				l.erase(p)
 			p.queue_free()
 
+## Город не пустеет: вдали от игрока приходят новые люди.
+var _pop0 := 0
+func _refill() -> void:
+	if _pop0 == 0:
+		_pop0 = persons.size()
+	if _frame % 240 != 0 or persons.size() >= _pop0 or world.nodes.is_empty():
+		return
+	var n := randi() % world.nodes.size()
+	if Vector2(drone.global_position.x, drone.global_position.z).distance_to(world.nodes[n]) < 220.0:
+		return
+	if randf() < 0.72:
+		_walker("civil", ["civ_f", "civ_w", "civ_m", "old_f", "old_m"][randi() % 5], n, 5.2 if randf() < 0.5 else -5.2)
+	else:
+		_walker("soldier", "sol_" + Game.enemy(), n, 4.8)
+
 func troops() -> int:
 	_troops = _troops.filter(func(p: Person) -> bool: return is_instance_valid(p) and p.state != Person.DEAD)
 	return _troops.size()
@@ -1825,6 +1840,7 @@ func _process(dt: float) -> void:
 	_perf(dt)
 	_gs -= dt
 	_clean_dead()
+	_refill()
 	_convoys(dt)
 	_front_line(dt)
 	_boarding(dt)

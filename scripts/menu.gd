@@ -545,8 +545,9 @@ func _card(row: HBoxContainer, id: String, title: String) -> void:
 		_photo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		_corner(_photo, p, _big_map)
 		_photo.offset_left = -52
-		_photo.offset_top = 62
-		_photo.offset_bottom = 108
+		_photo.offset_top = 8
+		_photo.offset_bottom = 54
+		v.offset_right = -56
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var h := HBoxContainer.new()
 	h.anchor_top = 1
