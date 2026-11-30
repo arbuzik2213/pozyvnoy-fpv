@@ -39,7 +39,7 @@ func begin() -> bool:
 	var a := randf() * TAU
 	_from = place + Vector3(cos(a), 0, sin(a)) * 75.0
 	own_left = 16
-	foe_left = 10
+	foe_left = 13
 	hold = 0.0
 	_said = false
 	active = true
