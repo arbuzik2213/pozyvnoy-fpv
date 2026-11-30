@@ -103,6 +103,10 @@ func brig() -> Dictionary:
 func enemy() -> String:
 	return SIDES[side]["enemy"]
 
+## Понижение: на звание ниже, опыт на начало этого звания.
+func demote() -> void:
+	xp = maxi(int(mini(xp, 2799) / 400.0) - 1, 0) * 400
+
 func rank() -> String:
 	var r := ["Солдат", "Старший солдат", "Младший сержант", "Сержант", "Старшина", "Лейтенант", "Капитан"]
 	return r[clampi(int(xp / 400.0), 0, r.size() - 1)]

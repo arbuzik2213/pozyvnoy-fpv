@@ -996,7 +996,7 @@ def build_rig(o, H):
     return arm
 
 
-def person(n, src, H, rigged, flip=False, gun=False, n_tri=7000, rider=False):
+def person(n, src, H, rigged, flip=False, gun=False, n_tri=7000, rider=False, elder=None):
     load(src)
     if rigged:
         arm = [o for o in bpy.data.objects if o.type == 'ARMATURE'][0]
@@ -1111,6 +1111,9 @@ def person(n, src, H, rigged, flip=False, gun=False, n_tri=7000, rider=False):
         for k in order:
             d = G[MAP[k]].to_quaternion() @ ref[MAP[k]].to_quaternion().inverted()
             W[k] = d @ align[k] @ rest[k].to_quaternion()
+            if elder and k not in ('Hips',) and 'Leg' not in k and 'Foot' not in k and 'Toe' not in k:
+                # сутулость: спина вперёд, голова поднята
+                W[k] = Quaternion((1, 0, 0), math.radians({'Spine': 8, 'Spine1': 17, 'Spine2': 25, 'Neck': 22, 'Head': 6}.get(k, 20))) @ W[k]
         return W, rest['Hips'].translation + (G['pelvis'].translation - ref['pelvis'].translation) * ratio
 
     arm.animation_data_clear()
@@ -1195,6 +1198,56 @@ def person(n, src, H, rigged, flip=False, gun=False, n_tri=7000, rider=False):
         if x not in done.values():
             bpy.data.actions.remove(x)
     bpy.data.objects.remove(src_a)
+    if elder:
+        ex = []
+
+        def add(col, grp):
+            x = bpy.context.object
+            bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+            m_ = bpy.data.materials.new('e')
+            m_.use_nodes = True
+            m_.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value = (*col, 1)
+            m_.node_tree.nodes['Principled BSDF'].inputs['Roughness'].default_value = .95
+            x.data.materials.append(m_)
+            x.vertex_groups.new(name=tb[grp]).add(list(range(len(x.data.vertices))), 1, 'REPLACE')
+            ex.append(x)
+        hd = rest['Head'].translation
+        hz = co(o)[:, 2].max()
+        cz, rr = (hd.z + hz) / 2 + .02, (hz - hd.z) * .56
+        if elder == 'f':
+            # платок и длинная юбка
+            bpy.ops.mesh.primitive_uv_sphere_add(radius=1, segments=20, ring_count=12, location=(0, hd.y + .025, cz), scale=(rr * .88, rr * .98, rr * 1.08))
+            x = bpy.context.object
+            x.location.y += .012
+            import bmesh
+            bm = bmesh.new()
+            bm.from_mesh(x.data)
+            bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.co.y < -.62 and v.co.z < .55], context='VERTS')
+            bm.to_mesh(x.data)
+            bm.free()
+            add((.42, .07, .06), 'Head')
+            bpy.ops.mesh.primitive_cone_add(radius1=.07, radius2=.02, depth=.06, vertices=12, location=(0, hd.y - .06, hd.z - .01))
+            add((.42, .07, .06), 'Head')
+            hp_ = rest['Hips'].translation
+            bpy.ops.mesh.primitive_cone_add(radius1=.27, radius2=.16, depth=.72, vertices=24, end_fill_type='NOTHING', location=(0, hp_.y, hp_.z - .27))
+            add((.10, .11, .19), 'Hips')
+        else:
+            # кепка и седая борода
+            bpy.ops.mesh.primitive_cylinder_add(radius=rr * .92, depth=.055, vertices=24, location=(0, hd.y - .01, hz - .035))
+            add((.12, .11, .10), 'Head')
+            bpy.ops.mesh.primitive_cylinder_add(radius=rr * .62, depth=.012, vertices=20, location=(0, hd.y - rr * .72, hz - .055))
+            add((.10, .09, .08), 'Head')
+            bpy.ops.mesh.primitive_uv_sphere_add(radius=1, segments=14, ring_count=8, location=(0, hd.y - .075, hd.z + .015), scale=(.052, .040, .062))
+            add((.55, .54, .52), 'Head')
+        # палка
+        ha = rest['RightHand'].translation
+        bpy.ops.mesh.primitive_cylinder_add(radius=.013, depth=.85, vertices=8, location=(ha.x - .06, ha.y - .02, ha.z - .40))
+        add((.16, .09, .04), 'RightHand')
+        for x in ex:
+            x.data.transform(Matrix())
+        pick(*ex, o)
+        bpy.context.view_layer.objects.active = o
+        bpy.ops.object.join()
     if gun:
         before = set(bpy.context.scene.objects)
         bpy.ops.import_scene.gltf(filepath=os.path.abspath('raw/ak.glb'))
@@ -1277,6 +1330,8 @@ JOBS = [
     ('rider_ua', lambda: person('rider_ua', 'sol_ua', 1.82, True, rider=True, n_tri=3800)),
     ('rider_ru', lambda: person('rider_ru', 'sol_ru', 1.82, True, rider=True, n_tri=3800)),
     ('fpv', fpv),
+    ('old_f', lambda: person('old_f', 'civ_f', 1.56, False, n_tri=3600, elder='f')),
+    ('old_m', lambda: person('old_m', 'civ_m', 1.66, False, flip=True, n_tri=3600, elder='m')),
     ('civ_f', lambda: person('civ_f', 'civ_f', 1.70, False, n_tri=4200)),
     ('civ_w', lambda: person('civ_w', 'civ_w', 1.78, False, n_tri=4200)),
     ('civ_m', lambda: person('civ_m', 'civ_m', 1.78, False, flip=True, n_tri=4200)),

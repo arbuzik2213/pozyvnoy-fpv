@@ -49,6 +49,9 @@ var _busy_g := false
 var foes: Array[FoeDrone] = []
 var ops: Ops
 var _task: Label
+var assault: Assault
+var _scold := 0.0
+var _gs := 0.0
 var ally_hit := 0
 var _said := {}
 var _chat := 25.0
@@ -88,7 +91,7 @@ func _ready() -> void:
 	var list := ["kamaz", "ruin_small", "ruin_wall", "wreck2", "vaz", "lada", "covered_car", "uaz",
 		"t80", "t72", "btr70", "btr80", "mtlb", "m777", "sandbags", "crate", "generator", "antenna", "barrier", "tyre", "chicken", "grass",
 		"birch_a", "birch_b", "birch_c", "pine_a", "birch_a_far", "birch_b_far", "birch_c_far", "pine_a_far", "shrub_a", "shrub_b",
-		"pitbike", "moto", "atv", "pickup", "pickup_red", "bus", "civ_f", "civ_w", "civ_m", "sol_ua", "sol_ru", "rider_ua", "rider_ru"]
+		"pitbike", "moto", "atv", "pickup", "pickup_red", "bus", "civ_f", "civ_w", "civ_m", "old_f", "old_m", "sol_ua", "sol_ru", "rider_ua", "rider_ru"]
 	for i in list.size():
 		lo.step("Гружу модели", 0.55 * i / list.size())
 		await get_tree().process_frame
@@ -139,6 +142,9 @@ func _build() -> void:
 	ops = Ops.new()
 	add_child(ops)
 	ops.start(self)
+	assault = Assault.new()
+	add_child(assault)
+	assault.start(self)
 	if Game.tutorial_now:
 		Game.tutorial_now = false
 		tutor = Tutorial.new()
@@ -198,6 +204,8 @@ func _person(role: String, model: String, p: Vector2, roam := 16.0) -> Person:
 	var n := Person.new()
 	n.setup(world, self, role, model, world.on(p.x, p.y))
 	n.roam = roam
+	if model.begins_with("old"):
+		n.pace = 0.72
 	add_child(n)
 	persons.append(n)
 	return n
@@ -289,8 +297,8 @@ func _spawn_units() -> void:
 		foes.append(fd)
 	# прохожие и патрули на улицах
 	var q := clampi(Game.quality, 0, 2)
-	for i in [36, 66, 96][q]:
-		_walker("civil", ["civ_f", "civ_w", "civ_m"][i % 3], r.randi() % world.nodes.size(), 5.2 if i % 2 == 0 else -5.2)
+	for i in [56, 96, 140][q]:
+		_walker("civil", ["civ_f", "civ_w", "civ_m", "old_f", "old_m"][i % 5], r.randi() % world.nodes.size(), 5.2 if i % 2 == 0 else -5.2)
 	for i in 6:
 		var n := r.randi() % 15
 		for k in 2:
@@ -302,12 +310,12 @@ func _spawn_units() -> void:
 		v.info = v.info.duplicate()
 		v.info["speed"] = 7.0
 	# мирные
-	var civ := ["civ_f", "civ_w", "civ_m"]
-	for i in 16:
+	var civ := ["old_f", "civ_w", "old_m", "civ_f", "civ_m"]
+	for i in [16, 30, 40][q]:
 		var c: Vector2 = world.center if i % 2 == 0 else world.city
 		var p := c + Vector2(r.randfn(0, 60), r.randfn(0, 60))
 		if world.is_free(p):
-			_person("civil", civ[i % 3], p, 26.0)
+			_person("civil", civ[i % 5], p, 26.0)
 	var cars := ["vaz", "lada", "kamaz_civ", "uaz_civ", "pickup_civ", "lada"]
 	for i in cars.size():
 		var rd: PackedVector2Array = world.roads[i % 3]
@@ -444,7 +452,7 @@ func _make_hud() -> void:
 	_radio.position = Vector2(146, 176)
 	_radio.visible = false
 	_hud.add_child(_radio)
-	for a in [["Дай цель", _cmd_target], ["Где РЭБ?", _cmd_jam], ["Арта по метке", _cmd_arty], ["Домой", func() -> void: _finish("Вернулся на точку", kills > 0)]]:
+	for a in [["Дай цель", _cmd_target], ["Где РЭБ?", _cmd_jam], ["Арта по метке", _cmd_arty], ["Где штурм?", _cmd_assault], ["Домой", func() -> void: _finish("Вернулся на точку", kills > 0)]]:
 		var f: Callable = a[1]
 		var b := Ui.button(a[0], func() -> void:
 			_radio.visible = false
@@ -635,6 +643,12 @@ func _cmd_target() -> void:
 	else:
 		_say("Гнездо: %s, %s." % [v.info["name"], _where(v.global_position)], ["target", _vname(v)] + _voice_where(v.global_position))
 
+func _cmd_assault() -> void:
+	if not assault.active and not assault.begin():
+		_say("Гнездо: пока тихо.", ["no_target"])
+		return
+	_say("Гнездо: дом, %s." % _where(assault.place), ["as_where"] + _voice_where(assault.place))
+
 func _cmd_jam() -> void:
 	var v := _near("rab")
 	if v == null:
@@ -743,6 +757,15 @@ func _explode(pos: Vector3, power: float, direct: Object, dir: Vector3) -> void:
 		var r: float = p.global_position.distance_to(pos)
 		if p.state == Person.DEAD:
 			continue
+		if p.state == Person.HIDE:
+			if p.global_position.distance_to(pos) < 4.5 * power and randf() < 0.5:
+				p.die()
+				if p.role == "civil":
+					_civil()
+				elif p.role != "ally":
+					score += 15
+					_say("Гнездо: в доме кто-то был.", ["house_hit"])
+			continue
 		if p == direct or r < 5.5 * power:
 			p.die()
 			if p.role == "civil":
@@ -753,14 +776,35 @@ func _explode(pos: Vector3, power: float, direct: Object, dir: Vector3) -> void:
 				score += 15
 		elif r < 120.0:
 			p.alert(1.2)
-			if p.role == "civil":
+			if p.role == "civil" and p._shelter == Vector3.INF and not p._seek_house():
 				p._run_from(pos)
 
+## За мирных: жёсткий выговор и понижение в звании. Из вылета не выгоняют.
 func _civil() -> void:
 	civ_hit += 1
-	score -= 300
-	_say("Гнездо: там гражданские! Прекратить!", ["civ"])
-	get_tree().create_timer(4.0).timeout.connect(func() -> void: _finish("Пострадали мирные. Тебя отстранили.", false))
+	var now := Time.get_ticks_msec() / 1000.0
+	# один взрыв = одно взыскание
+	if now < _scold:
+		return
+	_scold = now + 6.0
+	var old := Game.rank()
+	Game.demote()
+	score = mini(score, 0) - 60
+	Game.save()
+	var k := clampi(civ_hit, 1, 3)
+	var t: String = ["", "Ты куда смотришь?! Там люди живут! Старики, бабушки! Позор!", "Опять по мирным?! Ты оператор или кто?! Стыдно за тебя всей бригаде!", "Хватит! Ещё раз увижу такое, пойдёшь картошку чистить до конца службы!"][k]
+	_say(tr(t) + "\n" + (tr("Разжалован: %s → %s") % [tr(old), tr(Game.rank())] if old != Game.rank() else tr("Выговор в личное дело.")), ["civ_%d" % k])
+	_msg.add_theme_color_override("font_color", Color(1.0, 0.36, 0.26))
+	get_tree().create_timer(7.0).timeout.connect(func() -> void: _msg.add_theme_color_override("font_color", Color(0.93, 0.92, 0.86)))
+
+## Выстрел пехоты по пехоте: трассер и звук, если игрок рядом.
+func ground_shot(a: Vector3, b: Vector3) -> void:
+	var d := a.distance_to(drone.global_position)
+	if d < 420.0 and randf() < 0.5:
+		fx.tracer(a, b)
+	if d < 320.0 and _gs <= 0.0:
+		_gs = 0.07
+		sound.one("shot", clampf(-12.0 - d * 0.06, -34, -12), randf_range(0.85, 1.1))
 
 func _ally() -> void:
 	ally_hit += 1
@@ -956,6 +1000,18 @@ func _perf(dt: float) -> void:
 		_fps.text = "%d FPS  CPU %.1f  PHYS %.1f  GPU %.1f  DRAW %d  TRI %dk  x%.2f" % [int(f), Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0,
 			RenderingServer.viewport_get_measured_render_time_gpu(rid), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), int(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME) / 1000.0), get_viewport().scaling_3d_scale]
 
+## Павшие со временем убираются, чтобы не копились.
+func _clean_dead() -> void:
+	if _frame % 90 != 0:
+		return
+	for i in range(persons.size() - 1, -1, -1):
+		var p := persons[i]
+		if p.state == Person.DEAD and p.dead_t > 40.0 and p != ops.node:
+			persons.remove_at(i)
+			for l in [assault.own, assault.foe, _troops]:
+				l.erase(p)
+			p.queue_free()
+
 func troops() -> int:
 	_troops = _troops.filter(func(p: Person) -> bool: return is_instance_valid(p) and p.state != Person.DEAD)
 	return _troops.size()
@@ -1056,6 +1112,8 @@ func _process(dt: float) -> void:
 		return
 	_tick_all(dt)
 	_perf(dt)
+	_gs -= dt
+	_clean_dead()
 	_convoys(dt)
 	_front_line(dt)
 	if off:
@@ -1151,8 +1209,8 @@ func _hud_update() -> void:
 	elif drone.cell_volts() < 3.5: w = "LOW BATTERY"
 	osd.warn = w
 	osd.mark = Vector2.INF
-	if ops and ops.active() and not _dead_cam:
-		var tp := ops.target
+	if ops and (ops.active() or assault.active) and not _dead_cam:
+		var tp := ops.target if ops.active() else assault.place + Vector3(0, 14, 0)
 		osd.mark_txt = "%dm" % int(tp.distance_to(p))
 		var vs := osd.size
 		if not cam.is_position_behind(tp):
@@ -1162,7 +1220,7 @@ func _hud_update() -> void:
 			osd.mark = Vector2(vs.x * (0.86 if lp.x > 0.0 else 0.14), vs.y * 0.5)
 		osd.mark = osd.mark.clamp(Vector2(vs.x * 0.14, vs.y * 0.24), Vector2(vs.x * 0.86, vs.y * 0.66))
 	_goal.text = tr("Поражено: %d   Меток: %d\nБортов: %d") % [kills, marks, drones_left] + ("\n" + tr("Операций: %d") % ops.done if ops and ops.done > 0 else "")
-	_task.text = ops.line() if ops and tutor == null else ""
+	_task.text = (ops.line() if ops.active() else assault.line()) if ops and tutor == null else ""
 	_task.visible = _task.text != ""
 
 func _finish(t: String, win: bool) -> void:
@@ -1378,6 +1436,49 @@ func _autotest() -> void:
 			printerr("PHYS op ", x, " ", ops._try(x), " ", ops.title)
 		foes[0].hurt(1.0)
 		printerr("PHYS foe down ", foes[0].dead, " kills ", kills)
+		drone.takeoff()
+		await get_tree().create_timer(2.5).timeout
+		printerr("PHYS assault begin ", assault.begin(), " own ", assault.own.size(), " foe ", assault.foe.size(), " | ", assault.line())
+		drone.freeze = true
+		drone.global_position = assault.place + Vector3(0, 90, 0)
+		_look(assault.place + Vector3(38, 20, 38), assault.place)
+		for q in 420:
+			for pl in [assault.own, assault.foe]:
+				for pp: Person in pl:
+					pp.tick(0.15, 60.0)
+			if assault.active:
+				assault.step(0.15)
+			if q == 120:
+				await _snap(id + "_assault")
+		printerr("PHYS assault 63s hold ", snappedf(assault.hold, 0.01), " active ", assault.active, " wins ", assault.wins, " | ", assault.line())
+		var hp_: Person = null
+		for pp in persons:
+			if pp.role == "civil" and pp.state != Person.DEAD and pp.model == "old_f":
+				hp_ = pp
+				if pp._seek_house():
+					break
+		for q in 300:
+			hp_.tick(0.2, 100.0)
+			if hp_.state == Person.HIDE:
+				break
+		printerr("PHYS granny shelter ", hp_._shelter != Vector3.INF, " hid ", hp_.state == Person.HIDE, " visible ", hp_.visible)
+		_look(hp_.global_position, hp_.global_position + Vector3(0, 0, 1))
+		Game.xp = 900
+		var rk := Game.rank()
+		_scold = 0.0
+		_civil()
+		printerr("PHYS scold ", rk, " -> ", Game.rank(), " ended ", ended)
+		for m_ in ["old_f", "old_m"]:
+			for pp in persons:
+				if pp.model == m_ and pp.state != Person.DEAD and pp.state != Person.HIDE:
+					drone.global_position = pp.global_position + Vector3(0, 60, 0)
+					pp.visible = true
+					_look(pp.global_position - pp.global_basis.z * 2.4 + Vector3(0.7, 1.5, 0), pp.global_position + Vector3(0, 0.95, 0))
+					_hud.visible = false
+					osd.visible = false
+					await _snap(id + "_" + m_)
+					break
+		_spawn_drone()
 		drone.takeoff()
 		await get_tree().create_timer(2.5).timeout
 		# очки: снять, подождать, надеть, дрон на том же месте

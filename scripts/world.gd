@@ -24,6 +24,7 @@ var city := Vector2(-430, -420)        # микрорайон
 var _mask: Image
 var town := Vector2(-420, 250)         # городок на трассе
 var streets: Array[PackedVector2Array] = []
+var blocks: Array[Vector3] = []          # хрущёвки: их берут штурмом
 var nodes: Array[Vector2] = []          # перекрёстки тротуаров
 var links: Array = []                   # соседи перекрёстков
 var fields: Array = []                 # [centre, half, angle]
@@ -864,6 +865,7 @@ func _panel(p: Vector2, d: Vector2, floors: int, bays: int, dmg: float) -> bool:
 	for q: float in [-0.6, 0.0, 0.6]:
 		var c := p + d * half * q
 		block(c.x, c.y, 13)
+	blocks.append(b.position)
 	return true
 
 ## Город: кварталы хрущёвок по сетке улиц, между ними дворы с площадками, лавками, гаражами.

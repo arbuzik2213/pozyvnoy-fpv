@@ -9,7 +9,7 @@ const RUN_V := 5.4
 const WALK_A := 0.82
 const JOG_A := 4.6
 const RUN_A := 5.05
-enum { IDLE, WALK, ALERT, SHOOT, FLEE, DEAD }
+enum { IDLE, WALK, ALERT, SHOOT, FLEE, DEAD, HIDE }
 
 var role := "soldier"
 var model := "sol_ru"
@@ -19,6 +19,15 @@ var state := IDLE
 var home_pos := Vector3.ZERO
 var roam := 18.0
 var skill := 0.5
+var squad: Assault
+var mine := false
+var hp := 3
+var pace := 1.0          # старики ходят медленнее
+var _foe: Person
+var _look := 0.0
+var _shelter := Vector3.INF
+var _hid := 0.0
+var dead_t := 0.0
 var grid := -1           # номер перекрёстка, если гуляет по улицам
 var side := 5.4
 var seen := 0.0          # накопленная уверенность, 1 = заметил
@@ -93,6 +102,10 @@ var near := true
 ## Вызывается планировщиком вылета: рядом каждый кадр, далеко пару раз в секунду.
 func tick(dt: float, dist: float) -> void:
 	if state == DEAD:
+		dead_t += dt
+		return
+	if state == HIDE:
+		_hidden(dt, dist)
 		return
 	var vis := dist < 170.0
 	if vis != near:
@@ -135,20 +148,38 @@ func los(p: Vector3) -> bool:
 	return get_world_3d().direct_space_state.intersect_ray(q).is_empty()
 
 func _decide() -> void:
-	if role == "ally":
+	if squad == null and role == "ally":
 		_patrol()
 		return
-	_sense()
+	if role != "ally":
+		_sense()
 	var d: Drone = flight.drone
 	var near := d != null and d.alive and d.armed
 	var dist := global_position.distance_to(d.global_position) if near else 999.0
 	if role == "civil":
+		if _shelter != Vector3.INF:
+			if flat_dist(_shelter) < 8.5:
+				_enter()
+			return
 		if near and dist < 45.0 and seen > 0.4:
-			_run_from(d.global_position)
+			if not _seek_house():
+				_run_from(d.global_position)
 		elif state == FLEE and dist > 80.0 and global_position.distance_to(goal) < 2.0:
 			state = IDLE
 		elif state != FLEE:
 			_patrol()
+		return
+	if squad != null and (role == "ally" or seen < 0.9 or dist > 45.0):
+		_battle()
+		return
+	if seen >= 0.9 and near and dist < 90.0 and state != FLEE and _shelter == Vector3.INF and _rng.randf() < 0.22 - skill * 0.12:
+		_seek_house()
+	if _shelter != Vector3.INF:
+		if flat_dist(_shelter) < 8.5:
+			_enter()
+		else:
+			goal = _shelter
+			state = FLEE
 		return
 	if seen >= 0.9 and near:
 		# передать своим по рации
@@ -167,6 +198,84 @@ func _decide() -> void:
 			goal = _cover(d.global_position)
 	elif seen < 0.25:
 		_patrol()
+
+## Бежать в ближайший дом. Со стороны не видно, в каком именно укрылись.
+func _seek_house() -> bool:
+	var best := 60.0
+	for p in world.houses + world.blocks:
+		var l := flat_dist(p) * _rng.randf_range(0.8, 1.3)
+		if l < best:
+			best = l
+			_shelter = p
+	if _shelter == Vector3.INF:
+		return false
+	goal = _shelter
+	state = FLEE
+	return true
+
+func _enter() -> void:
+	state = HIDE
+	_hid = _rng.randf_range(12, 32)
+	visible = false
+	near = false
+	collision_layer = 0
+	remove_from_group("hit")
+	if _anim:
+		_anim.active = false
+
+## Сидит в доме, пока над головой гудит; потом выходит.
+func _hidden(dt: float, dist: float) -> void:
+	_hid -= dt * (1.0 if dist > 70.0 else 0.25)
+	if _hid <= 0.0:
+		state = IDLE
+		_shelter = Vector3.INF
+		seen = 0.0
+		_wait = 2.0
+		collision_layer = 8
+		add_to_group("hit")
+		_think = 0.5
+
+## Бой с пехотой: найти противника, залечь и стрелять или сделать перебежку.
+func _battle() -> void:
+	_look -= 0.25
+	if _look <= 0.0 or not is_instance_valid(_foe) or _foe.state == DEAD or _foe.state == HIDE:
+		_look = _rng.randf_range(0.8, 1.8)
+		_foe = null
+		var best := 95.0
+		for p in squad.rivals(mine):
+			if is_instance_valid(p) and p.state != DEAD and p.state != HIDE:
+				var l := global_position.distance_to(p.global_position)
+				if l < best and los(p.global_position + Vector3(0, 1.2, 0)):
+					best = l
+					_foe = p
+	if _foe != null and (state != ALERT or flat_dist(goal) < 1.5 or _rng.randf() < 0.1):
+		state = SHOOT
+		# постоял, пострелял, сменил место
+		if _rng.randf() < 0.045:
+			goal = squad.spot(self)
+			state = ALERT
+			_foe = null
+			_look = 2.0
+	elif state != ALERT or flat_dist(goal) < 1.5:
+		goal = squad.spot(self)
+		state = ALERT
+
+func _fire_at(p: Person) -> void:
+	var to := p.global_position - global_position
+	_face(Vector3(to.x, 0, to.z).normalized(), 0.2)
+	if _cool > 0.0:
+		return
+	if _burst <= 0:
+		_burst = _rng.randi_range(2, 5)
+		_cool = _rng.randf_range(0.8, 2.2)
+		return
+	_burst -= 1
+	_cool = 0.11
+	flight.ground_shot(global_position + Vector3(0, 1.4, 0), p.global_position + Vector3(_rng.randfn(0, 0.7), _rng.randf_range(0.4, 1.7), _rng.randfn(0, 0.7)))
+	if _rng.randf() < 0.05 * (0.5 + skill) * (1.0 - to.length() / 130.0):
+		p.hp -= 1
+		if p.hp <= 0:
+			p.die()
 
 ## Выскочил из машины: бегом в сторону от дороги, дальше занимает оборону.
 func bail(away: Vector3) -> void:
@@ -251,9 +360,9 @@ func _cover(p: Vector3) -> Vector3:
 func _move(dt: float) -> void:
 	var want := 0.0
 	match state:
-		WALK: want = WALK_V
+		WALK: want = WALK_V * pace
 		ALERT: want = JOG_V
-		FLEE: want = RUN_V
+		FLEE: want = RUN_V * (pace if pace > 0.9 else 0.42)
 	var to := goal - global_position
 	to.y = 0
 	if to.length() < 0.8:
@@ -297,6 +406,11 @@ func _face(dir: Vector3, k: float) -> void:
 	rotation.y = lerp_angle(rotation.y, atan2(-dir.x, -dir.z), clampf(k, 0, 1))
 
 func _shoot() -> void:
+	if squad != null and is_instance_valid(_foe) and _foe.state != DEAD:
+		_fire_at(_foe)
+		return
+	if role == "ally":
+		return
 	var d: Drone = flight.drone
 	if d == null or not d.alive:
 		state = ALERT
@@ -320,6 +434,8 @@ func _shoot() -> void:
 func die() -> void:
 	if state == DEAD:
 		return
+	if state == HIDE:
+		visible = false
 	state = DEAD
 	collision_layer = 0
 	remove_from_group("hit")
