@@ -75,11 +75,11 @@ func _ready() -> void:
 		_rubble(x0 + (hole + 0.5) * BAY, hole_w * BAY)
 	_rec = false
 	_commit()
-	shell = Shell.new()
-	shell.boxes = boxes
-	shell.coarse = coarse
-	shell.reach = w * 0.5 + 30.0
-	add_child(shell)
+	self.shell = Shell.new()
+	self.shell.boxes = boxes
+	self.shell.coarse = coarse
+	self.shell.reach = w * 0.5 + 30.0
+	add_child(self.shell)
 
 func _bay(x: float, f: int, side: float, b: int, gone: bool, hit: bool) -> void:
 	var y := f * FL
