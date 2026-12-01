@@ -2426,21 +2426,21 @@ func _test_12() -> void:
 			break
 		await get_tree().create_timer(0.25).timeout
 	printerr("PHYS geared ", me.armed, " state ", mission.state)
-	var mt: Person = mission.squad[0] if not mission.squad.is_empty() else null
-	if mt != null and is_instance_valid(mt):
-		mt.boarding = null
-		mt.state = Person.IDLE
-		me.place(mt.global_position + Vector3(0, 0, 2.0))
-		me.face(mt.global_position)
+	var mate0: Person = mission.squad[0] if not mission.squad.is_empty() else null
+	if mate0 != null and is_instance_valid(mate0):
+		mate0.boarding = null
+		mate0.state = Person.IDLE
+		me.place(mate0.global_position + Vector3(0, 0, 2.0))
+		me.face(mate0.global_position)
 		for q in 12:
 			await get_tree().physics_frame
 		comms.say("иди за мной")
-		printerr("PHYS mate ", comms._mode, " follow ", mt.follow, " bubble ", mt._bubble.text if is_instance_valid(mt._bubble) else "")
+		printerr("PHYS mate ", comms._mode, " follow ", mate0.follow, " bubble ", mate0._bubble.text if is_instance_valid(mate0._bubble) else "")
 		await _snap("clear_talk")
 		comms.say("отряд, заходим с тыла")
 		printerr("PHYS squad talk ", comms._mode)
-		mt.follow = false
-		mt.boarding = mission.truck
+		mate0.follow = false
+		mate0.boarding = mission.truck
 	me.gopro = true
 	for q in 20:
 		await get_tree().physics_frame
