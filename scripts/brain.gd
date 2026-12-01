@@ -66,8 +66,8 @@ func _done(result: int, code: int, _h: PackedStringArray, body: PackedByteArray)
 	answered += 1
 	for id in d["orders"]:
 		act(str(id), str(d["orders"][id]))
-	var say: Variant = d.get("say", "")
-	if say is String and say != "" and f.tutor == null and not f._dead_cam and f._msg.text == "":
+	var say: Variant = Comms.clean(str(d.get("say", "")))
+	if say is String and say != "" and f.me == null and f.tutor == null and not f._dead_cam and f._msg.text == "":
 		f._say(tr("Гнездо: ") + (say as String).left(110).replace("\n", " "))
 
 ## Сводка: до семи групп рядом с дроном. Только игровые числа, ничего об игроке.

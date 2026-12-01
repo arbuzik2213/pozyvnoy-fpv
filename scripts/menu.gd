@@ -136,7 +136,14 @@ func _room() -> void:
 	_prop("shelf", Vector3(1.9, 0, -1.75), 0.0, 0.95)
 	_take(_prop("crate", Vector3(1.9, 1.02, -1.75), 0.1, 0.5))
 	_take(_prop("ak", Vector3(-1.5, 0.79, -1.5), 1.2))
-	_take(_remote(Vector3(0.02, 0.765, -1.12), 0.0))
+	var tx := Mats.scene("tx")
+	var txr := Node3D.new()
+	txr.position = Vector3(0.0, 0.80, -1.10)
+	tx.rotation.x = -PI * 0.5 + 0.12
+	tx.position = Vector3(0, 0, 0.10)
+	txr.add_child(tx)
+	add_child(txr)
+	_take(txr)
 	_crew()
 	# карта на стене
 	var mm := StandardMaterial3D.new()
@@ -250,7 +257,10 @@ func _crew() -> void:
 					hs.transform = Transform3D(bi.scaled(Vector3.ONE * 0.95), bi * Vector3(0, 0.005, 0.105))
 					a.add_child(hs)
 					break
-		_remote(Vector3(0, 0.90, -0.36), PI, 0.95, r)
+		var ctx := Mats.scene("tx")
+		ctx.position = Vector3(0, 0.90, -0.30)
+		ctx.rotation = Vector3(-PI * 0.5 + 0.35, PI, 0)
+		r.add_child(ctx)
 		_laptop_at(r, Vector3(0, 0.745, -0.66))
 		var gl := OmniLight3D.new()
 		gl.position = Vector3(0, 1.5, -0.5)
@@ -298,6 +308,8 @@ func mate_say(i: int, t: String) -> void:
 			l.text = CREW[i][0])
 
 # ---------- поворот головы ----------
+var _swiped := 0.0
+var _tap := false
 var _yaw := 0.0
 var _yaw_to := 0.0
 func _turn_head(d: int) -> void:
@@ -305,6 +317,7 @@ func _turn_head(d: int) -> void:
 		_yaw_to = clampf(_yaw_to + d * deg_to_rad(38), deg_to_rad(-76), deg_to_rad(76))
 
 func _look_buttons() -> void:
+	return
 	for d in [-1, 1]:
 		var b := Ui.osd(Ui.button("‹" if d < 0 else "›", func() -> void: _turn_head(-d)))
 		b.add_theme_font_size_override("font_size", 30)
@@ -792,8 +805,12 @@ func _unhandled_input(e: InputEvent) -> void:
 			elif rx.hit(e.position):
 				_focus(true)
 			else:
-				_pick_item(e.position)
+				_swiped = 0.0
+				_tap = true
 		else:
+			if _tap and _swiped < 14.0 and _item.is_empty() and not rx.focused:
+				_pick_item(e.position)
+			_tap = false
 			_held = false
 			rx.release()
 	elif e is InputEventScreenDrag and e.index == 0 and not _item.is_empty():
@@ -801,6 +818,10 @@ func _unhandled_input(e: InputEvent) -> void:
 		_turn_item(_spin)
 	elif e is InputEventScreenDrag and e.index == 0 and rx.focused:
 		rx.drag(e.position)
+	elif e is InputEventScreenDrag and e.index == 0:
+		# провёл пальцем по комнате: голова поворачивается
+		_yaw_to = clampf(_yaw_to + e.relative.x * 0.0042, deg_to_rad(-82), deg_to_rad(82))
+		_swiped += absf(e.relative.x)
 
 # ---------- предметы в руках ----------
 func _pick_item(p: Vector2) -> void:

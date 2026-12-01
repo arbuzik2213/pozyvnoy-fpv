@@ -3,6 +3,7 @@ extends Node
 ## Штурм дома: свои идут на здание, противник держит. Игрок только помогает с воздуха.
 ## Захват идёт, когда у дома своих больше, чем чужих. Подкрепления кончаются у обеих сторон.
 
+const ORDERS := ["follow", "rear", "turn", "hold", "push", "flank", "back", "storm", "grenade"]
 var f: Node
 var world: World
 var place := Vector3.ZERO
@@ -27,7 +28,7 @@ func start(flight: Node) -> void:
 func _cap() -> int:
 	return [5, 7, 9][clampi(Game.quality, 0, 2)] + (2 if Game.brigade == 3 else 0)
 
-func begin() -> bool:
+func begin(at := Vector3.INF, from := Vector3.INF) -> bool:
 	if active or world.blocks.is_empty():
 		return false
 	var list: Array = world.blocks.filter(func(p: Vector3) -> bool: return not _used.has(p))
@@ -35,9 +36,13 @@ func begin() -> bool:
 		_used.clear()
 		list = world.blocks
 	place = list[randi() % list.size()]
+	if at != Vector3.INF:
+		place = at
 	_used.append(place)
 	var a := randf() * TAU
 	_from = place + Vector3(cos(a), 0, sin(a)) * 75.0
+	if from != Vector3.INF:
+		_from = from
 	own_left = 16
 	foe_left = 13
 	hold = 0.0
@@ -58,9 +63,13 @@ func begin() -> bool:
 
 func _add(mine: bool) -> void:
 	var c := _from if mine else place
-	var r := randf_range(2, 12) if mine else randf_range(13, 24)
-	var a := randf() * TAU
-	var p := Vector2(c.x + cos(a) * r, c.z + sin(a) * r)
+	var p := Vector2(c.x, c.z)
+	for tr_ in 12:
+		var r := randf_range(2, 12) if mine else randf_range(13, 26)
+		var a := randf() * TAU
+		p = Vector2(c.x + cos(a) * r, c.z + sin(a) * r)
+		if world.is_free(p) or mine:
+			break
 	var n: Person = f._person("ally" if mine else "soldier", "sol_" + (Game.side if mine else Game.enemy()), p, 8.0)
 	n.squad = self
 	n.mine = mine
@@ -122,6 +131,9 @@ func _process(dt: float) -> void:
 	if f == null or f.ended or f.tutor != null:
 		return
 	if not active:
+		# штурмовик едет на бой сам, без него не начинаем
+		if f.me != null:
+			return
 		_pause -= dt
 		if _pause <= 0.0 and not begin():
 			_pause = 30.0
@@ -189,6 +201,7 @@ func _end(ok: bool) -> void:
 		f._say("Гнездо: штурм отбит, отходим.", ["as_lost"])
 	for p in own + foe:
 		if is_instance_valid(p):
+			p.breach = false
 			p.squad = null
 			p.home_pos = p.global_position
 	own.clear()

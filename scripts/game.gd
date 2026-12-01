@@ -180,8 +180,9 @@ func apply_video(menu: bool) -> void:
 	Engine.max_fps = 30 if menu else [30, 45, 60][fps_cap]
 	var v := get_tree().root
 	v.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
-	v.scaling_3d_scale = 0.9 if menu else [0.7, 0.9, 1.0][quality]
-	v.msaa_3d = Viewport.MSAA_2X if menu or quality == 2 else Viewport.MSAA_DISABLED
+	v.scaling_3d_scale = 1.0 if menu else [0.75, 0.9, 1.0][quality]
+	v.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][quality] if not menu else Viewport.MSAA_4X
+	v.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if quality == 0 and not menu else Viewport.SCREEN_SPACE_AA_DISABLED
 	v.mesh_lod_threshold = [6.0, 3.5, 2.0][quality]
 
 var _lo: Loading

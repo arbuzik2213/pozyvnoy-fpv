@@ -418,6 +418,70 @@ func near_shells(p: Vector3) -> void:
 		var s := shells[_sh_t]
 		s.detail(s.global_position.distance_to(p) < s.reach + (12.0 if s.fine else 0.0))
 
+## Путь по дорогам от места до первой точки, где goal истинно. Поиск в ширину по всем дорогам и улицам.
+func route(a: Vector2, goal: Callable) -> PackedVector2Array:
+	var start := Vector2i(-1, 0)
+	var best := 1e9
+	for r in routes.size():
+		for i in routes[r].size():
+			var l := routes[r][i].distance_to(a)
+			if l < best:
+				best = l
+				start = Vector2i(r, i)
+	var out := PackedVector2Array()
+	if start.x < 0:
+		return out
+	var from := {start: start}
+	var q: Array[Vector2i] = [start]
+	var head := 0
+	var fin := Vector2i(-1, 0)
+	while head < q.size():
+		var c := q[head]
+		head += 1
+		if goal.call(routes[c.x][c.y]) and head > 4:
+			fin = c
+			break
+		var next: Array[Vector2i] = [Vector2i(c.x, c.y - 1), Vector2i(c.x, c.y + 1)]
+		for j: Array in junc.get(c, []):
+			next.append(Vector2i(j[0], j[1]))
+		for n in next:
+			if n.y >= 0 and n.y < routes[n.x].size() and not from.has(n):
+				from[n] = c
+				q.append(n)
+	if fin.x < 0:
+		return out
+	var rev := []
+	var c := fin
+	while c != start:
+		rev.append(routes[c.x][c.y])
+		c = from[c]
+	rev.append(routes[start.x][start.y])
+	var k := maxi(int(best / 12.0), 1)
+	for i in k:
+		out.append(a.lerp(rev[-1], float(i) / k))
+	for i in range(rev.size() - 1, -1, -1):
+		if out.is_empty() or out[-1].distance_to(rev[i]) > 2.0:
+			out.append(rev[i])
+	return out
+
+## Ближайшая дверь дома: бойцы заходят в неё, а не сквозь стену.
+func door(place: Vector3, p: Vector3) -> Vector3:
+	var best := place
+	var bl := 1e9
+	for k in khr:
+		if k.position.distance_to(place) < 1.0:
+			for b in k._bays:
+				if b % 5 == 2:
+					var d := k.global_transform * Vector3((b - k._bays * 0.5 + 0.5) * Khrush.BAY, 0.3, -Khrush.DEPTH * 0.5 - 1.6)
+					if d.distance_to(p) < bl:
+						bl = d.distance_to(p)
+						best = d
+			return best
+	for s in shells:
+		if s.global_position.distance_to(place) < 1.0:
+			return s.global_transform * Vector3(0, 0, 5.5)
+	return best
+
 ## Перекрёстки: точки разных дорог ближе девяти метров.
 func make_routes() -> void:
 	for r in roads:

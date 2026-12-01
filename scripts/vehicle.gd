@@ -73,7 +73,7 @@ func _ready() -> void:
 	add_to_group("vehicle")
 	collision_layer = 4
 	collision_mask = 0
-	var mn: String = {"ural": "kamaz", "fuel": "kamaz", "zu": "kamaz", "rab": "kamaz", "gunbus": "pickup", "pickup_civ": "pickup_red", "van_civ": "vaz"}.get(kind, kind.trim_suffix("_civ"))
+	var mn: String = {"ural": "ural", "kamaz": "kamaz2", "fuel": "kamaz2", "zu": "kamaz2", "rab": "kamaz", "kamaz_civ": "kamaz", "gunbus": "pickup", "pickup_civ": "pickup_red", "van_civ": "vaz"}.get(kind, kind.trim_suffix("_civ"))
 	_model = Mats.scene(mn)
 	add_child(_model)
 	var a := AABB()
@@ -125,10 +125,6 @@ func _fit(k: String) -> void:
 	match k:
 		"fuel":
 			_add(_tube(_size.x * 0.40, _size.z * 0.55), Vector3(0, _size.y * 0.72, _size.z * 0.17), Vector3(PI * 0.5, 0, 0), olive)
-		"ural":
-			var b := BoxMesh.new()
-			b.size = Vector3(_size.x * 0.92, _size.y * 0.5, _size.z * 0.52)
-			_add(b, Vector3(0, _size.y * 0.72, _size.z * 0.18), Vector3.ZERO, olive)
 		"gunbus":
 			_add(_tube(0.05, 0.9), Vector3(0, _size.y * 0.85, _size.z * 0.24), Vector3.ZERO, dark)
 			_add(_tube(0.035, 1.5), Vector3(0, _size.y * 1.1, _size.z * 0.1), Vector3(PI * 0.5 + 0.15, 0, 0), dark)

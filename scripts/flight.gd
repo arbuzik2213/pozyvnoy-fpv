@@ -56,6 +56,7 @@ var ally_hit := 0
 var brain: Brain
 var comms: Comms
 var me: Trooper
+var mission: Mission
 var _spec_id := ""
 var _kind_ui: Array = []
 var zbar: ZoomBar
@@ -111,7 +112,7 @@ func _ready() -> void:
 	var list := ["kamaz", "ruin_small", "ruin_wall", "wreck2", "vaz", "lada", "covered_car", "uaz",
 		"t80", "t72", "btr70", "btr80", "mtlb", "m777", "sandbags", "crate", "generator", "antenna", "barrier", "tyre", "chicken", "grass",
 		"birch_a", "birch_b", "birch_c", "pine_a", "birch_a_far", "birch_b_far", "birch_c_far", "pine_a_far", "shrub_a", "shrub_b",
-		"pitbike", "moto", "atv", "pickup", "pickup_red", "bus", "civ_f", "civ_w", "civ_m", "old_f", "old_m", "sol_ua", "sol_ru", "rider_ua", "rider_ru"]
+		"pitbike", "moto", "atv", "pickup", "pickup_red", "bus", "civ_f", "civ_w", "civ_m", "old_f", "old_m", "sol_ua", "sol_ru", "sol_x", "sol_cap", "rider_ua", "rider_ru", "ural", "kamaz2", "fpgun", "ak", "medkit"]
 	for i in list.size():
 		lo.step("Гружу модели", 0.55 * i / list.size())
 		await get_tree().process_frame
@@ -245,14 +246,17 @@ func be_trooper() -> void:
 			c.visible = false
 	sticks.set_process(false)
 	sticks.set_process_unhandled_input(false)
-	if not assault.active:
-		assault.begin()
+	_msg.visible = false
+	_task.visible = false
+	for fd in foes:
+		fd.radius *= 1.2
 	me = Trooper.new()
 	add_child(me)
-	me.start(self, assault._from)
-	_msg.offset_top = 74
-	me.order_txt = tr("Приказ: взять дом вместе с отрядом")
-	_say("Гнездо: ты в отряде «Клён». Идём на дом.", ["as_go"])
+	me.start(self, world.home + Vector3(1.5, 0, 6.0))
+	mission = Mission.new()
+	add_child(mission)
+	mission.start(self, me)
+	_say("Гнездо: ты в отряде «Клён». Снаряжайся.")
 
 ## Мелочь отлетает: каска, бутылка, телефон. Падает на землю и лежит двадцать секунд.
 var _fly := 0
@@ -398,7 +402,7 @@ func radio_state() -> Dictionary:
 		d["dist"] = int(drone.global_position.distance_to(world.home))
 	return d
 
-const SQUAD := {"push": "Вперёд, перебежками!", "flank": "Обходим дом с фланга!", "hold": "Держим позицию, огонь!", "back": "Отходим, прикрываю!", "storm": "Заходим в дом!", "grenade": "Гранаты к бою!", "follow": "Иду за тобой!"}
+const SQUAD := {"rear": "Заходим с тыла!", "turn": "Разворачиваемся, за тобой!", "push": "Вперёд, перебежками!", "flank": "Обходим дом с фланга!", "hold": "Держим позицию, огонь!", "back": "Отходим, прикрываю!", "storm": "Заходим в дом!", "grenade": "Гранаты к бою!", "follow": "Иду за тобой!"}
 ## Команда, понятая из слов игрока или выданная командиром.
 func radio_act(a: String, kind: String) -> void:
 	match a:
@@ -417,6 +421,11 @@ func radio_act(a: String, kind: String) -> void:
 			else:
 				_cmd_arty()
 		"support": _support(1.0)
+		"medic":
+			if me != null and not me.alive:
+				me.feed(tr("Медик уже ищет дорогу к тебе."))
+			elif me != null:
+				me.medicine()
 		"assault": _cmd_assault()
 		"map":
 			if not map_open():
@@ -428,21 +437,27 @@ func radio_act(a: String, kind: String) -> void:
 				squad_order(a)
 
 func squad_order(a: String) -> void:
-	if not assault.active:
+	if not assault.active and me == null:
 		_say("Гнездо: пока тихо.", ["no_target"])
 		return
 	var n := 0
-	for p in assault.own:
+	var who: Person = null
+	for p in (assault.own if assault.active else mission.squad):
 		if is_instance_valid(p) and p.state != Person.DEAD and p.state != Person.HIDE and (p.team == 0 or me == null):
 			p.order(a + ("/suppress" if a in ["hold", "back"] else "/free"))
 			n += 1
-	if n > 0:
+			if who == null or p.global_position.distance_to(drone.global_position) < who.global_position.distance_to(drone.global_position):
+				who = p
+	if n > 0 and me != null:
+		who.speak(SQUAD[a])
+	elif n > 0:
 		var i := randi() % 3 + 1
 		var t := "Клён-%d: " % i + tr(SQUAD[a])
 		_say(t)
 		comms._line(t)
 	if me != null:
-		me.order_txt = tr("Приказ: ") + tr(SQUAD[a])
+		if assault.active:
+			me.order_txt = tr("Приказ: ") + tr(SQUAD[a])
 
 ## Командир без сети: приказ по обстановке.
 func local_order() -> void:
@@ -598,11 +613,15 @@ func _spawn_units() -> void:
 		v._settle(1.0)
 	_veh("moto", world.road, 6, 1, 0.0, own)
 	# чужие разведчики в небе
-	for a in [[world.city, 170.0], [world.center, 200.0], [world.town, 130.0], [Vector2(world.bases[0].x, world.bases[0].z), 140.0]]:
+	for a in [[world.city, 170.0], [world.city, 90.0], [world.city, 260.0], [world.center, 200.0], [world.center, 110.0], [world.town, 130.0], [world.town, 210.0], [Vector2(world.bases[0].x, world.bases[0].z), 140.0], [Vector2(world.bases[1].x, world.bases[1].z), 120.0], [Vector2(world.bases[3].x, world.bases[3].z), 150.0]]:
 		var fd := FoeDrone.new()
 		fd.setup(self, a[0], a[1])
 		add_child(fd)
 		foes.append(fd)
+	for a in [[hp, 80.0], [hp, 190.0], [world.town, 100.0], [world.city, 130.0], [world.center, 150.0]]:
+		var ad := AllyDrone.new()
+		ad.setup(self, a[0], a[1])
+		add_child(ad)
 	# прохожие и патрули на улицах
 	var q := clampi(Game.quality, 0, 2)
 	for i in [56, 96, 140][q]:
@@ -948,6 +967,10 @@ func status() -> String:
 
 func _say(t: String, voice: Array = []) -> void:
 	t = tr(t)
+	if me != null:
+		me.feed(t)
+		sound.say(voice)
+		return
 	_msg.text = t if tutor == null else ""
 	sound.say(voice)
 	get_tree().create_timer(6.5).timeout.connect(func() -> void:
@@ -1159,6 +1182,8 @@ func hot_at(p: Vector3) -> Vector3:
 ## На базе бойцы время от времени садятся в стоящую машину и выезжают на дорогу.
 func _boarding(dt: float) -> void:
 	for v in _seats.keys():
+		if mission != null and v == mission.truck:
+			continue
 		if not is_instance_valid(v) or v.dead:
 			_seats.erase(v)
 			continue
@@ -1672,7 +1697,7 @@ func _perf(dt: float) -> void:
 	var f := Engine.get_frames_per_second()
 	var cap := float(Engine.max_fps)
 	_watch_fps(float(f))
-	var base: float = [0.55, 0.7, 0.9][Game.quality]
+	var base: float = [0.7, 0.85, 1.0][Game.quality]
 	# чёткость снижаем, только если не успевает видеочип; процессор это не ускорит
 	var gpu := RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid())
 	if gpu > 800.0 / cap:
@@ -1807,7 +1832,7 @@ func _column(road_i: int, kind: int, n: int, at_end: bool, start := 0, once := f
 	for v: Vehicle in group:
 		v.convoy = group
 
-var _nh := 6.0
+var _nh := 6.0   # прежняя смена домов, осталась для проверки
 ## Дом взят или штурм сорвался: отряд едет к следующему.
 func _next_house(dt: float) -> void:
 	if assault.active:
@@ -1847,9 +1872,7 @@ func _process(dt: float) -> void:
 	_boarding(dt)
 	_prepare(dt)
 	if me != null:
-		_task.text = assault.line()
-		_task.visible = _task.text != ""
-		_next_house(dt)
+		_task.visible = false
 		return
 	_crew_talk(dt)
 	if off:
@@ -2298,7 +2321,41 @@ func _test_new() -> void:
 	_hud.visible = false
 	_spawn_drone()
 
+## Три пальца сразу: бег, огонь, обзор.
+func _test_touch() -> void:
+	me.armed = true
+	var ev := func(i: int, p: Vector2, d: bool) -> void:
+		var e := InputEventScreenTouch.new()
+		e.index = i
+		e.position = p
+		e.pressed = d
+		me._unhandled_input(e)
+	var s := me._ui.size
+	ev.call(0, Vector2(150, s.y - 150), true)
+	ev.call(1, Vector2(s.x * 0.6, s.y * 0.4), true)
+	var b: IconBtn = me._b["fire"]
+	b.visible = true
+	ev.call(2, b.global_position + b.size * 0.5, true)
+	var y0 := me.yaw
+	var d := InputEventScreenDrag.new()
+	d.index = 1
+	d.relative = Vector2(60, 0)
+	me._unhandled_input(d)
+	printerr("PHYS touch move ", me._mv == 0, " look ", me._lk == 1, " fire ", me.firing, " turned ", absf(me.yaw - y0) > 0.05)
+	for i in 3:
+		ev.call(i, b.global_position, false)
+	printerr("PHYS touch off ", me._mv, " ", me._lk, " ", me.firing)
+	# кнопки не налезают друг на друга
+	var bad := 0
+	var l: Array = me._b.values()
+	for i in l.size():
+		for j in range(i + 1, l.size()):
+			bad += int(Rect2(l[i].global_position, l[i].size).intersects(Rect2(l[j].global_position, l[j].size)))
+	printerr("PHYS overlap ", bad)
+	me.armed = false
+
 func _test_12() -> void:
+	printerr("PHYS parse2 ", Comms.parse("заходим с тыла", true), Comms.parse("разворачиваемся, идите за мной", true), Comms.parse("иди за мной", true), Comms.parse("медик", true), " clean '", Comms.clean("Принял 收到"), "' '", Comms.clean("Принял, идём"), "'")
 	printerr("PHYS parse ", Comms.parse("Гнездо, запрашиваю борт на оптоволокне", false), Comms.parse("заходим в дом", true), Comms.parse("где РЭБ?", false), Comms.parse("привет", true), Comms.parse("прикрой меня", true))
 	var wv := AudioStreamWAV.new()
 	wv.format = AudioStreamWAV.FORMAT_16_BITS
@@ -2349,11 +2406,76 @@ func _test_12() -> void:
 	await _snap("clear_comms")
 	printerr("PHYS comms open ", comms.open)
 	comms.toggle()
-	# лестница: пройти пешком с первого этажа на второй
 	assault._used.clear()
-	var ok_b := assault.begin() or assault.active
+	if assault.active:
+		assault._end(false)
 	be_trooper()
-	printerr("PHYS trooper ", me.alive, " assault ", ok_b, " from ", int(me.global_position.distance_to(assault.place)))
+	set_process(true)
+	for q in 30:
+		await get_tree().physics_frame
+	printerr("PHYS base state ", mission.state, " squad ", mission.squad.size(), " truck ", int(mission.truck.global_position.distance_to(world.home)))
+	await _snap("clear_base1")
+	_test_touch()
+	me.place(mission._gear + Vector3(0, 0, 1.2))
+	me.face(mission._gear + Vector3(0, 0, -1.2))
+	await _snap("clear_gear")
+	printerr("PHYS can gear ", mission.can_use())
+	mission.use()
+	for q in 60:
+		if mission.state == "board":
+			break
+		await get_tree().create_timer(0.25).timeout
+	printerr("PHYS geared ", me.armed, " state ", mission.state)
+	var mt: Person = mission.squad[0] if not mission.squad.is_empty() else null
+	if mt != null and is_instance_valid(mt):
+		mt.boarding = null
+		mt.state = Person.IDLE
+		me.place(mt.global_position + Vector3(0, 0, 2.0))
+		me.face(mt.global_position)
+		for q in 12:
+			await get_tree().physics_frame
+		comms.say("иди за мной")
+		printerr("PHYS mate ", comms._mode, " follow ", mt.follow, " bubble ", mt._bubble.text if is_instance_valid(mt._bubble) else "")
+		await _snap("clear_talk")
+		comms.say("отряд, заходим с тыла")
+		printerr("PHYS squad talk ", comms._mode)
+		mt.follow = false
+		mt.boarding = mission.truck
+	me.gopro = true
+	for q in 20:
+		await get_tree().physics_frame
+	await _snap("clear_gopro")
+	me.gopro = false
+	var tk := mission.truck
+	me.place(tk.global_position + tk.global_transform.basis.z * (tk._size.z * 0.5 + 1.4))
+	me.face(tk.global_position)
+	for q in 20:
+		await get_tree().physics_frame
+	await _snap("clear_truck")
+	printerr("PHYS can board ", mission.can_use())
+	mission.use()
+	printerr("PHYS ride ", mission.state, " path ", tk.path.size(), " to ", int(tk.global_position.distance_to(mission.place)))
+	mission._ambush = 0.12
+	var moved := tk.global_position
+	for q in 14:
+		await get_tree().create_timer(0.5).timeout
+	await _snap("clear_ride")
+	printerr("PHYS truck moved ", int(moved.distance_to(tk.global_position)), " v ", snappedf(tk._v, 0.1), " seat ", me.seat != null)
+	if not is_instance_valid(mission.hunter):
+		mission.hunter = Mission.Hunter.new()
+		mission.hunter.setup(self, tk, mission)
+		add_child(mission.hunter)
+	for q in 3:
+		mission.hunter.hurt(1.0)
+		if mission.hunter == null:
+			break
+	printerr("PHYS hunter down ", mission.hunter == null, " still ", mission.state)
+	var q_ := 0
+	while mission.state == "ride" and q_ < 9000:
+		q_ += 1
+		tk.tick(0.1, 20.0)
+		mission._drive(0.1)
+	printerr("PHYS arrived ", mission.state, " after ", int(q_ * 0.1), " s, from house ", int(tk.global_position.distance_to(mission.place)), " assault ", assault.active, " own ", assault.own.size())
 	for q in 20:
 		await get_tree().physics_frame
 	await _snap("clear_trooper")
@@ -2362,6 +2484,45 @@ func _test_12() -> void:
 		await get_tree().physics_frame
 	await _snap("clear_trooper_aim")
 	me.aim = false
+	# ранение, падение, медик
+	me.hurt(500.0)
+	for q in 50:
+		await get_tree().physics_frame
+	await _snap("clear_down")
+	printerr("PHYS down ", me.is_down(), " gun on ground ", is_instance_valid(me._drop))
+	mission._med_t = 0.0
+	mission._medics(0.1)
+	var md: Person = null
+	for p in persons:
+		if p.patient == me:
+			md = p
+	for q in 400:
+		if md != null and is_instance_valid(md):
+			md.tick(0.1, 10.0)
+		if me.alive:
+			break
+	printerr("PHYS medic came ", md != null, " alive ", me.alive, " hp ", int(me.hp))
+	me.hurt(500.0)
+	me.medicine()
+	for q in 40:
+		me._heal = maxf(me._heal - 0.15, 0.01)
+		await get_tree().physics_frame
+	for q in 10:
+		await get_tree().physics_frame
+	printerr("PHYS self bandage ", me.alive, " meds ", me.meds)
+	me.revive(100.0)
+	me._rise = 0.0
+	var wn: Person = assault.own[0]
+	wn.wound = 0.0
+	for q in 12:
+		wn.state = Person.IDLE
+		wn.die()
+		if wn.is_down():
+			break
+	printerr("PHYS wounded mate ", wn.is_down())
+	wn.revive()
+	printerr("PHYS mate up ", wn.state != Person.DEAD)
+	set_process(false)
 	var kh: Khrush = null
 	for q in world.khr:
 		if q._dmg < 0.3 and q._floors >= 4:
@@ -2394,6 +2555,8 @@ func _test_12() -> void:
 	printerr("PHYS stairs y ", snappedf(lp.y, 0.01), " z ", snappedf(lp.z, 0.1))
 	me.mv = Vector2.ZERO
 	# стрельба
+	if not assault.active:
+		assault.begin()
 	me.place(assault._from)
 	var tg: Person = assault.foe[0]
 	tg.global_position = me.global_position + Vector3(0, 0, -12)
@@ -2459,9 +2622,12 @@ func _test_12() -> void:
 	if not assault.active:
 		assault.begin()
 	me.hurt(500.0)
-	printerr("PHYS me down ", not me.alive, " lives ", me.lives)
-	me._revive()
-	printerr("PHYS me back ", me.alive, " hp ", me.hp)
+	me.bleed = 0.01
+	for q in 5:
+		await get_tree().physics_frame
+	printerr("PHYS evac ", mission.state, " lives ", me.lives, " alive ", me.alive)
+	mission.queue_free()
+	mission = null
 	me.queue_free()
 	me = null
 	_layers[0].visible = true
@@ -2493,17 +2659,25 @@ func _soak() -> void:
 		await get_tree().create_timer(0.35).timeout
 		if step == 40:
 			n0 = int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT))
-		if storm:
+		if storm and mission.state in ["gear", "board", "back"]:
+			me.alive = true
+			me.hp = 100.0
+			if mission.state == "gear":
+				me.place(mission._gear + Vector3(0, 0, 1.2))
+			else:
+				me.place(mission.truck.global_position + mission.truck.global_transform.basis.z * (mission.truck._size.z * 0.5 + 1.2))
+			mission.use()
+		elif storm:
 			me.mv = Vector2(rg.randf_range(-1, 1), rg.randf_range(-1, 0.3))
 			me.look(Vector2(rg.randf_range(-0.6, 0.6), rg.randf_range(-0.2, 0.2)))
 			me.firing = rg.randf() < 0.4
 			me.lives = 5
 			if rg.randf() < 0.2:
-				var a: String = ["aim", "reload", "nade", "crouch", "map", "radio"][rg.randi() % 6]
+				var a: String = ["aim", "reload", "nade", "crouch", "map", "radio", "cam", "med"][rg.randi() % 8]
 				did[a] = int(did.get(a, 0)) + 1
 				me.act(a, true)
 			if rg.randf() < 0.1:
-				comms.say(["вперёд", "за мной", "в дом", "гранату", "нужна поддержка", "отходим", "где враг", "как дела"][rg.randi() % 8])
+				comms.say(["отряд, с тыла", "разворачиваемся", "медик", "вперёд", "за мной", "в дом", "гранату", "нужна поддержка", "отходим", "где враг", "как дела"][rg.randi() % 11])
 		else:
 			drones_left = maxi(drones_left, 6)
 			sticks.out = Vector4(rg.randf_range(-0.6, 0.6), rg.randf_range(0.0, 1.0), rg.randf_range(-0.5, 0.5), rg.randf_range(0.4, 0.7))
@@ -2530,7 +2704,7 @@ func _soak() -> void:
 					_explode(p.global_position, 0.8, null, Vector3.DOWN)
 					break
 		if step % 120 == 0:
-			printerr("PHYS soak ", (Time.get_ticks_msec() - t0) / 1000, "s nodes ", Performance.get_monitor(Performance.OBJECT_NODE_COUNT), " orphans ", Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT), " mem ", int(Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0), " ppl ", persons.size(), " veh ", vehicles.size(), " kills ", kills, " wins ", assault.wins, " off ", off, " kind ", _spec_id)
+			printerr("PHYS soak ", (Time.get_ticks_msec() - t0) / 1000, "s nodes ", Performance.get_monitor(Performance.OBJECT_NODE_COUNT), " orphans ", Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT), " mem ", int(Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0), " ppl ", persons.size(), " veh ", vehicles.size(), " kills ", kills, " wins ", assault.wins, " off ", off, " kind ", _spec_id, " ", mission.state if mission != null else "")
 	printerr("PHYS soak done steps ", step, " ended ", ended, " nodes ", n0, " -> ", Performance.get_monitor(Performance.OBJECT_NODE_COUNT), " did ", did)
 	get_tree().quit()
 

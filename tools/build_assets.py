@@ -1228,20 +1228,36 @@ def person(n, src, H, rigged, flip=False, gun=False, n_tri=7000, rider=False, el
             body = (a_[:, 2] < hd.z - .02) & (a_[:, 2] > rest['Hips'].translation.z - .1) & (np.abs(a_[:, 0]) < .20)
             a_[body, 1] = hd.y + (a_[body, 1] - hd.y) * 1.22
             a_[body, 0] *= 1.10
+            # волосы, что свисают ниже платка, прижать к шее
+            low = (a_[:, 2] > hd.z - .16) & (a_[:, 2] <= hd.z - .015)
+            r_ = np.hypot(a_[low, 0], a_[low, 1] - hd.y)
+            g_ = np.minimum(1, .062 / np.maximum(r_, 1e-6))
+            g_ = np.where(a_[low, 2] > hd.z - .085, g_, np.minimum(1, g_ * 1.9))
+            l_ = a_[low]
+            l_[:, 0] *= g_
+            l_[:, 1] = hd.y + (l_[:, 1] - hd.y) * g_
+            a_[low] = l_
             put(o, a_)
             # платок и длинная юбка
-            bpy.ops.mesh.primitive_uv_sphere_add(radius=1, segments=20, ring_count=12, location=(0, hd.y + .025, cz), scale=(rr * .88, rr * .98, rr * 1.08))
+            bpy.ops.mesh.primitive_uv_sphere_add(radius=1, segments=20, ring_count=12, location=(0, hd.y + .025, cz), scale=(rr * 1.0, rr * 1.12, rr * 1.16))
             x = bpy.context.object
             x.location.y += .012
             import bmesh
             bm = bmesh.new()
             bm.from_mesh(x.data)
-            bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.co.y < -.62 and v.co.z < .55], context='VERTS')
+            bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.co.y < -.45 and v.co.z < .40], context='VERTS')
             bm.to_mesh(x.data)
             bm.free()
-            add((.42, .07, .06), 'Head')
-            bpy.ops.mesh.primitive_cone_add(radius1=.07, radius2=.02, depth=.06, vertices=12, location=(0, hd.y - .06, hd.z - .01))
-            add((.42, .07, .06), 'Head')
+            add((.34, .10, .09), 'Head')
+            # концы платка лежат на плечах
+            bpy.ops.mesh.primitive_cone_add(radius1=.175, radius2=.082, depth=.17, vertices=28, end_fill_type='NOTHING', location=(0, hd.y + .012, hd.z - .07))
+            bpy.context.object.scale = (1.0, .82, 1.0)
+            add((.34, .10, .09), 'Neck')
+            # кофта на пуговицах поверх рубашки
+            sp_ = rest['Spine1'].translation
+            bpy.ops.mesh.primitive_cylinder_add(radius=.172, depth=.36, vertices=28, end_fill_type='NOTHING', location=(0, sp_.y + .0, sp_.z + .02))
+            bpy.context.object.scale = (1.0, .84, 1.0)
+            add((.16, .12, .10), 'Spine1')
             hp_ = rest['Hips'].translation
             bpy.ops.mesh.primitive_cone_add(radius1=.27, radius2=.16, depth=.72, vertices=24, end_fill_type='NOTHING', location=(0, hp_.y, hp_.z - .27))
             add((.10, .11, .19), 'Hips')

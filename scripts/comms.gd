@@ -40,6 +40,8 @@ func toggle() -> void:
 	else:
 		_edit.release_focus()
 	f.hold_still(open)
+	if f._msg:
+		f._msg.visible = not open
 
 func _build() -> void:
 	_layer = CanvasLayer.new()
@@ -195,12 +197,15 @@ func _heard(result: int, code: int, _h: PackedStringArray, body: PackedByteArray
 # ---------- смысл ----------
 const WORDS := {
 	"drone": ["борт", "новый дрон", "дай дрон", "запрашиваю дрон", "request drone", "new drone"], "jam": ["рэб", "реб", "глуш", "jammer"], "arty": ["арт", "artillery"],
-	"assault": ["где штурм", "where is the assault"], "target": ["цель", "враг", "где они", "target", "enemy"], "home": ["домой", "закончить вылет", "go home"], "map": ["карт", "map"],
-	"storm": ["в дом", "заходи", "штурмуй", "внутрь", "go in", "storm"], "grenade": ["гранат", "grenade"], "flank": ["обойди", "обход", "фланг", "flank"], "follow": ["за мной", "прикрой", "ко мне", "follow", "cover me"],
-	"push": ["вперёд", "вперед", "атак", "наступ", "push", "advance"], "back": ["назад", "отход", "отступ", "fall back"], "hold": ["держ", "стоять", "hold"], "support": ["поддерж", "дрон", "support"]}
+	"assault": ["где штурм", "where is the assault"], "target": ["где цель", "дай цель", "где враг", "где они", "target", "where are"], "home": ["домой", "закончить вылет", "go home"], "map": ["карт", "map"],
+	"rear": ["с тыла", "сзади", "со спины", "за дом", "заходим с тыл", "в тыл", "from behind", "rear"], "turn": ["развор", "развернись", "обратно", "turn around", "назад идём"],
+	"storm": ["в дом", "заход", "захожу", "штурм", "внутрь", "go in", "storm"], "grenade": ["гранат", "grenade"], "flank": ["обойд", "обход", "фланг", "сбоку", "слева", "справа", "flank"],
+	"follow": ["за мной", "прикрой", "ко мне", "со мной", "иди сюда", "идите сюда", "пошли", "пойдём", "пойдем", "следуй", "follow", "cover me", "come here"],
+	"push": ["вперёд", "вперед", "атак", "наступ", "давай", "push", "advance"], "back": ["назад", "отход", "отступ", "уходим", "fall back"], "hold": ["держ", "стоять", "стой", "жди", "на месте", "останов", "hold", "stay", "wait"],
+	"medic": ["медик", "ранен", "помоги", "перевяж", "бинт", "medic", "help"], "support": ["поддерж", "дрон", "support"]}
 const KINDS := {"fiber": ["оптовол", "нить", "fiber"], "fpv5": ["искр", "быстр", "fast"], "hunter": ["перехват", "ястреб", "hunter"], "fpv10": ["тяж", "молот", "heavy"], "bomber": ["сброс", "сова", "bomber"], "recon": ["развед", "око", "recon"], "fpv7": ["шершень", "обычн"]}
 const PILOT := ["drone", "jam", "arty", "assault", "target", "home", "map", "storm", "flank", "push", "back", "hold"]
-const STORM := ["grenade", "storm", "flank", "follow", "push", "back", "hold", "arty", "support", "target"]
+const STORM := ["medic", "target", "rear", "turn", "grenade", "follow", "flank", "back", "storm", "hold", "push", "arty", "support"]
 
 static func parse(t: String, storm: bool) -> Array:
 	var s := t.to_lower()
@@ -217,29 +222,78 @@ static func parse(t: String, storm: bool) -> Array:
 		return ["drone", kind]
 	return ["none", ""]
 
+var _who: Person             # с кем говорим; пусто — отряд или «Гнездо»
+var _mode := "hq"            # hq командир, squad отряд, mate боец рядом
 func say(t: String) -> void:
 	_line(tr("Ты: ") + t)
 	var p := parse(t, f.me != null)
 	_asked = p[0]
-	# понятное выполняется сразу, без ожидания сети
+	_who = null
+	_mode = "hq"
+	if f.me != null:
+		f.me.feed(tr("Ты: ") + t)
+		var s := t.to_lower()
+		var all := false
+		for w in ["всем", "все ", "отряд", "парни", "мужики", "клён", "клен", "ребят", "everyone", "squad"]:
+			all = all or s.contains(w)
+		if not (s.contains("гнездо") or s.contains("nest")):
+			_who = null if all else f.mission.near_mate(9.0)
+			_mode = "mate" if _who != null else "squad" if all or p[0] in Assault.ORDERS else "hq"
+	if _mode == "mate":
+		_to_mate(p[0], t)
+		return
 	if p[0] != "none":
 		f.radio_act(p[0], p[1])
-	ask(t)
+		if _mode == "squad":
+			return
+	ask(t, "storm" if f.me != null else "pilot")
 
-func ask(t: String) -> void:
-	if t == "":
+## Один боец: поворачивается, отвечает и делает.
+func _to_mate(a: String, t: String) -> void:
+	_who.face_to(f.me.global_position)
+	if a == "medic":
+		if f.me.hp < 90.0 and f.me.alive:
+			_who.speak("Сейчас перевяжу.")
+			f.me._heal = 4.0
+		else:
+			_who.speak("Где раненый? Иду.")
+	elif a in Assault.ORDERS:
+		_who.order(a + "/free")
+		_who.speak({"follow": "Иду за тобой.", "rear": "Понял, захожу с тыла.", "turn": "Разворачиваюсь, иду.", "hold": "Стою здесь.", "push": "Пошёл вперёд!", "flank": "Обхожу.", "back": "Отхожу.", "storm": "Захожу в дом!", "grenade": "Граната!"}[a])
+	elif a == "target":
+		_who.speak("Вон там, у дома." if f.assault.active else "Пока никого не вижу.")
+	elif Game.ai and Game.autotest == "":
+		ask(t, "mate")
+	else:
+		_who.speak(["Не понял, повтори.", "Потом поговорим.", "Угу."][randi() % 3])
+
+func ask(t: String, role: String) -> void:
+	if role == "cmd":
+		if _busy:
+			return
 		_asked = ""
+		_who = null
+		_mode = "hq"
 		f.brain.asked += 1
 		if f.brain.asked > Brain.LIMIT:
 			f.local_order()
 			return
 	if not Game.ai or Game.autotest != "" or _busy:
-		if t != "" and _asked == "none":
+		if role != "cmd" and _asked == "none":
 			reply("Гнездо: повтори короче.")
 		return
 	_busy = true
-	if _http.request(Brain.URL, ["content-type: application/json"], HTTPClient.METHOD_POST, JSON.stringify({"v": 2, "role": "storm" if f.me != null else "pilot", "text": t.left(200), "state": f.radio_state()})) != OK:
+	var st: Dictionary = f.radio_state()
+	if _http.request(Brain.URL, ["content-type: application/json"], HTTPClient.METHOD_POST, JSON.stringify({"v": 2, "role": {"cmd": "storm"}.get(role, role), "text": t.left(200), "state": st})) != OK:
 		_busy = false
+
+## Нейросеть иногда сбивается на иероглифы: такое не показываем.
+static func clean(t: String) -> String:
+	for i in t.length():
+		var c := t.unicode_at(i)
+		if (c >= 0x0590 and c < 0x1E00) or (c >= 0x2E80 and c < 0xFB00) or c >= 0xFF00:
+			return ""
+	return t.replace("\n", " ").replace("*", "").strip_edges().left(150)
 
 func _done(result: int, code: int, _h: PackedStringArray, body: PackedByteArray) -> void:
 	_busy = false
@@ -254,10 +308,15 @@ func _done(result: int, code: int, _h: PackedStringArray, body: PackedByteArray)
 		return
 	last_by = str(d.get("by", ""))
 	var a := str(d.get("act", "none"))
-	if _asked in ["none", ""] and a != "none":
+	if _asked in ["none", ""] and a != "none" and _mode != "mate":
 		f.radio_act(a, str(d.get("drone", "")))
-	var s := str(d.get("say", "")).replace("\n", " ").left(160)
-	if s != "":
+	var s := clean(str(d.get("say", "")))
+	if _mode == "mate":
+		if is_instance_valid(_who):
+			_who.speak(s if s != "" else "Угу.")
+			if a in Assault.ORDERS:
+				_who.order(a + "/free")
+	elif s != "":
 		reply(tr("Гнездо: ") + s)
 
 func reply(t: String) -> void:

@@ -35,6 +35,12 @@ var _act := ""             # что делает на досуге: drink phone 
 var _prop: Node3D
 var _helm: Node3D
 var _stun := 0.0
+var patient: Node3D       # кого идёт перевязывать
+var _fix_t := 0.0
+var wound := 0.0          # ранен и лежит, ещё можно поднять
+var nick := ""
+var _way: Array = []      # обход: точки по порядку
+var _bubble: Label3D
 var kit := {}             # что несёт свой боец: bat, parts
 var helping := false
 var _inside := false
@@ -86,7 +92,13 @@ func _ready() -> void:
 	c.shape = s
 	c.position.y = 0.9
 	add_child(c)
-	var m := Mats.scene(model)
+	var look := model
+	if model.begins_with("sol_"):
+		# разные бойцы в одном отряде
+		var r := _rng.randf()
+		look = "sol_x" if r < 0.5 else "sol_cap" if r < 0.68 else model
+		nick = ["Сыч", "Барс", "Лом", "Кот", "Вихрь", "Тихий", "Граф", "Шило", "Бор", "Ворон"][_rng.randi() % 10]
+	var m := Mats.scene(look)
 	m.rotation.y = PI
 	add_child(m)
 	if role != "civil":
@@ -100,8 +112,6 @@ func _ready() -> void:
 		for n in _anim.get_animation_list():
 			if not n.begins_with("Death"):
 				_anim.get_animation(n).loop_mode = Animation.LOOP_LINEAR
-	if role != "civil" and _rng.randf() < 0.65:
-		_wear_helmet(m)
 	_play("Idle")
 
 func _play(n: String, k := 1.0) -> void:
@@ -234,6 +244,9 @@ var near := true
 func tick(dt: float, dist: float) -> void:
 	if state == DEAD:
 		dead_t += dt
+		if wound > 0.0:
+			wound -= dt
+			dead_t = 0.0
 		return
 	if state == HIDE:
 		_hidden(dt, dist)
@@ -246,6 +259,11 @@ func tick(dt: float, dist: float) -> void:
 		visible = vis
 		if _anim:
 			_anim.active = vis
+	if _look_t > 0.0:
+		_look_t -= dt
+		if state == IDLE or state == WALK:
+			_face(_look_at, dt * 7.0)
+			goal = global_position
 	_stun = maxf(_stun - dt, 0.0)
 	if _stun > 0.0:
 		return
@@ -285,13 +303,90 @@ func los(p: Vector3) -> bool:
 	var q := PhysicsRayQueryParameters3D.create(global_position + Vector3(0, 1.6, 0), p, 1)
 	return get_world_3d().direct_space_state.intersect_ray(q).is_empty()
 
+func is_down() -> bool:
+	return state == DEAD and wound > 0.0
+
+## Раненого подняли.
+func revive() -> void:
+	wound = 0.0
+	dead_t = 0.0
+	hp = 2
+	state = IDLE
+	_wait = 1.0
+	collision_layer = 8
+	add_to_group("hit")
+	speak(["Спасибо, брат!", "Живой…", "Встаю, встаю."][_rng.randi() % 3])
+
+func face_to(p: Vector3) -> void:
+	var d := p - global_position
+	d.y = 0
+	if d.length() > 0.1:
+		_look_at = d.normalized()
+		_look_t = 2.5
+
+var _look_at := Vector3.ZERO
+var _look_t := 0.0
+## Говорит вслух: подпись над головой и строка в разговорах.
+func speak(t: String) -> void:
+	t = tr(t)
+	if not is_instance_valid(_bubble):
+		_bubble = Label3D.new()
+		_bubble.font_size = 44
+		_bubble.pixel_size = 0.0022
+		_bubble.outline_size = 14
+		_bubble.width = 620
+		_bubble.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_bubble.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		_bubble.position.y = 2.15
+		_bubble.visibility_range_end = 40.0
+		add_child(_bubble)
+	_bubble.text = t
+	var b := _bubble
+	get_tree().create_timer(4.0).timeout.connect(func() -> void:
+		if is_instance_valid(b) and b.text == t:
+			b.queue_free())
+	if flight.me != null:
+		flight.me.feed("%s: %s" % [tr(nick), t])
+		if global_position.distance_to(flight.me.global_position) < 14.0:
+			Comms.speak(t)
+
+func _treat() -> void:
+	if not is_instance_valid(patient) or not patient.is_down():
+		patient = null
+		return
+	if flat_dist(patient.global_position) < 1.5:
+		goal = global_position
+		state = IDLE
+		_act = "fix"
+		_face((patient.global_position - global_position).normalized(), 1.0)
+		_fix_t -= 0.26
+		if _fix_t <= 0.0:
+			patient.revive()
+			patient = null
+			_act = ""
+	else:
+		state = ALERT if flat_dist(patient.global_position) < 4.0 else FLEE
+		if _det <= 0.0:
+			goal = patient.global_position
+
 func _decide() -> void:
+	if patient != null:
+		_treat()
+		return
 	if boarding != null:
 		_board()
 		return
 	if helping:
 		state = ALERT
 		goal = flight.drone.global_position
+		return
+	if squad == null and role == "ally" and follow and flight.me != null:
+		if flat_dist(flight.me.global_position) > 4.5:
+			goal = flight.me.global_position
+			state = ALERT
+		elif state != IDLE:
+			state = IDLE
+			_wait = 3.0
 		return
 	if squad == null and role == "ally":
 		_patrol()
@@ -449,7 +544,8 @@ func _hidden(dt: float, dist: float) -> void:
 ## Бой с пехотой: найти противника, залечь и стрелять или сделать перебежку.
 func _battle() -> void:
 	if breach and mine == (role == "ally"):
-		if flat_dist(squad.place) < 13.0 or (_run_t > 12.0 and flat_dist(squad.place) < 24.0):
+		var dr := world.door(squad.place, global_position)
+		if flat_dist(dr) < 1.8 or (_run_t > 20.0 and flat_dist(dr) < 5.0):
 			_run_t = 0.0
 			_shelter = squad.place
 			_enter()
@@ -457,8 +553,17 @@ func _battle() -> void:
 		_run_t += 0.26
 		state = FLEE
 		if _det <= 0.0:
-			goal = squad.place
+			goal = dr
 		return
+	if not _way.is_empty():
+		# обход: сначала в сторону, потом за дом
+		if flat_dist(_way[0]) < 4.0:
+			_way.pop_front()
+		elif _foe == null or flat_dist(_foe.global_position) > 16.0:
+			state = ALERT
+			if _det <= 0.0:
+				goal = _way[0]
+			return
 	if follow and mine and flight.me != null and _foe == null and flat_dist(flight.me.global_position) > 9.0:
 		goal = flight.me.global_position + Vector3(_rng.randf_range(-4, 4), 0, _rng.randf_range(-4, 4))
 		state = ALERT
@@ -525,7 +630,8 @@ func bail(away: Vector3) -> void:
 ## Бегом к укрытию. Обход препятствия не сбивается; не добежал за полминуты — выбирает заново.
 func _to_house() -> void:
 	_run_t += 0.26
-	if flat_dist(_shelter) < 9.5:
+	var dr := world.door(_shelter, global_position)
+	if flat_dist(dr) < 1.9 or (_run_t > 14.0 and flat_dist(dr) < 4.5):
 		_run_t = 0.0
 		_enter()
 	elif _run_t > 45.0:
@@ -535,9 +641,10 @@ func _to_house() -> void:
 	else:
 		state = FLEE
 		if _det <= 0.0:
-			goal = _shelter
+			goal = dr
 
 var _run_t := 0.0
+var _turn_s := false
 ## Приказ от нейросети или местных правил.
 func order(a: String) -> void:
 	if a.contains("/"):
@@ -545,7 +652,19 @@ func order(a: String) -> void:
 		a = a.get_slice("/", 0)
 	if squad != null:
 		breach = a == "storm"
-		follow = a == "follow"
+		follow = a in ["follow", "turn"]
+		_way.clear()
+		if a == "rear":
+			var v := squad.place - global_position
+			v.y = 0
+			var n := v.normalized()
+			var sd := n.rotated(Vector3.UP, PI * 0.5 if team == 0 else -PI * 0.5)
+			for q: Vector3 in [squad.place + sd * 42.0, squad.place + sd * 30.0 + n * 34.0, squad.place + n * 30.0]:
+				_way.append(world.on(q.x, q.z))
+	elif a in ["follow", "turn"]:
+		follow = true
+	elif a == "hold":
+		follow = false
 	if boarding != null or helping or state == HIDE or state == DEAD:
 		return
 	match a:
@@ -729,12 +848,20 @@ func _move(dt: float) -> void:
 		var f := -global_transform.basis.z
 		var clear := true
 		if near:
-			var q := PhysicsRayQueryParameters3D.create(global_position + Vector3(0, 0.9, 0), global_position + Vector3(0, 0.9, 0) + f * maxf(1.0, _vel * dt * 2.0), 1)
-			clear = get_world_3d().direct_space_state.intersect_ray(q).is_empty()
+			var sp := get_world_3d().direct_space_state
+			var l := maxf(0.75, _vel * dt * 2.0)
+			var sd := f.cross(Vector3.UP) * 0.3
+			for o: Vector3 in [Vector3.ZERO, sd, -sd]:
+				var a0 := global_position + o + Vector3(0, 0.85, 0)
+				if clear and not sp.intersect_ray(PhysicsRayQueryParameters3D.create(a0, a0 + f * l, 1 | 4)).is_empty():
+					clear = false
 		if clear:
 			global_position += f * _vel * dt
 		else:
-			goal = global_position + f.rotated(Vector3.UP, 1.4 if _rng.randf() < 0.5 else -1.4) * 6.0
+			_vel = minf(_vel, 0.6)
+			goal = global_position + f.rotated(Vector3.UP, (1.4 if _turn_s else -1.4)) * 5.0
+			if _rng.randf() < 0.12:
+				_turn_s = not _turn_s
 			_det = 1.8
 		global_position.y = world.h(global_position.x, global_position.z)
 	if state == SHOOT and _vel < 0.4:
@@ -803,6 +930,11 @@ func _shoot() -> void:
 func die() -> void:
 	if state == DEAD:
 		return
+	patient = null
+	# своих в отряде чаще ранит, чем убивает: их можно поднять
+	if mine and squad != null and flight.me != null and state != HIDE and _rng.randf() < 0.65:
+		wound = 50.0
+		speak.call_deferred("Я ранен! Медик!")
 	if state == HIDE:
 		visible = _inside and visible
 	state = DEAD
