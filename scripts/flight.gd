@@ -246,6 +246,7 @@ func be_trooper() -> void:
 			c.visible = false
 	sticks.set_process(false)
 	sticks.set_process_unhandled_input(false)
+	ops.set_process(false)
 	_msg.visible = false
 	_task.visible = false
 	for fd in foes:
@@ -1697,7 +1698,7 @@ func _perf(dt: float) -> void:
 	var f := Engine.get_frames_per_second()
 	var cap := float(Engine.max_fps)
 	_watch_fps(float(f))
-	var base: float = [0.7, 0.85, 1.0][Game.quality]
+	var base: float = Game.scale3d([620.0, 900.0, 1200.0][Game.quality])
 	# чёткость снижаем, только если не успевает видеочип; процессор это не ускорит
 	var gpu := RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid())
 	if gpu > 800.0 / cap:
@@ -2577,7 +2578,14 @@ func _test_12() -> void:
 	for p in assault.foe:
 		if is_instance_valid(p) and p.state != Person.DEAD:
 			sh = p
-	sh.global_position = me.global_position + Vector3(14, 0, 0)
+	me.place(world.home + Vector3(0, 0, 14))
+	for q in 8:
+		await get_tree().physics_frame
+	sh.squad = assault
+	sh.breach = false
+	sh._way.clear()
+	sh.global_position = me.global_position + Vector3(9, 0, 4)
+	sh.position.y = world.h(sh.position.x, sh.position.z)
 	sh.rotation.y = atan2(-(me.global_position - sh.global_position).x, -(me.global_position - sh.global_position).z)
 	var hp0 := me.hp
 	for q in 120:
@@ -2585,6 +2593,7 @@ func _test_12() -> void:
 		sh.tick(0.1, 14.0)
 		if me.hp < hp0:
 			break
+	printerr("PHYS foe state ", sh.state, " at me ", sh._at_me, " seen ", sh.seen, " los ", sh.los(me.eye()))
 	printerr("PHYS foe shoots me ", me.hp < hp0, " hp ", int(me.hp))
 	for a in ["push", "flank", "storm", "follow", "grenade"]:
 		radio_act(a, "")

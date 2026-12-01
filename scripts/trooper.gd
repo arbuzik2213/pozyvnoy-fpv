@@ -550,7 +550,7 @@ func _view(dt: float) -> void:
 	if seat != null:
 		jit += Vector3(sin(_t * 13.0), 0, sin(_t * 9.0)) * 0.006 * clampf(seat._v * 0.1, 0.0, 1.0)
 	cam.rotation = Vector3(pitch if alive else lerpf(pitch, 0.1, 0.5), yaw, _roll) + jit
-	cam.fov = lerpf(cam.fov, (46.0 if aim and alive else 74.0) + (24.0 if gopro and not aim else 0.0), clampf(dt * 11.0, 0, 1))
+	cam.fov = lerpf(cam.fov, (46.0 if aim and alive else 74.0) + (11.0 if gopro and not aim else 0.0), clampf(dt * 11.0, 0, 1))
 	_post.set_shader_parameter("k", 1.0 if gopro else 0.0)
 	_post.set_shader_parameter("hurt", (1.0 - bleed / BLEED) * 0.7 + 0.25 if not alive else clampf(0.35 - hp / 100.0, 0.0, 0.35))
 	_gun.visible = armed and alive
@@ -559,7 +559,7 @@ func _view(dt: float) -> void:
 		low = 0.35
 	elif run and velocity.length() > 4.0:
 		low = 0.10
-	var home := Vector3(0.0, -0.125, -0.28) if aim else Vector3(0.14, -0.18, -0.36)
+	var home := Vector3(0.0, -0.132, -0.30) if aim else Vector3(0.14, -0.18, -0.36)
 	var sway := Vector3(cos(_bob) * 0.008, absf(sin(_bob)) * 0.010, 0)
 	_gun.position = _gun.position.lerp(home + sway + Vector3(0, -low, _kick * 0.8), clampf(dt * (5.0 if _rise > 0.0 else 13.0), 0, 1))
 	_gun.rotation = _gun.rotation.lerp(Vector3(_kick * 0.7 - low * 1.2, 0.25 if low > 0.05 and low < 0.15 else 0.0, 0), clampf(dt * 12.0, 0, 1))

@@ -179,11 +179,18 @@ func load_save() -> void:
 func apply_video(menu: bool) -> void:
 	Engine.max_fps = 30 if menu else [30, 45, 60][fps_cap]
 	var v := get_tree().root
+	v.content_scale_mode = Window.CONTENT_SCALE_MODE_VIEWPORT if quality == 0 and not menu else Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
 	v.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
-	v.scaling_3d_scale = 1.0 if menu else [0.75, 0.9, 1.0][quality]
+	v.scaling_3d_scale = scale3d([900.0, 1080.0, 1200.0][quality] if menu else [620.0, 900.0, 1200.0][quality])
 	v.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][quality] if not menu else Viewport.MSAA_4X
 	v.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if quality == 0 and not menu else Viewport.SCREEN_SPACE_AA_DISABLED
 	v.mesh_lod_threshold = [6.0, 3.5, 2.0][quality]
+
+## Доля от экрана, чтобы 3D рисовалось примерно в h строк.
+func scale3d(h: float) -> float:
+	var w := get_tree().root
+	var real := float(w.size.y) if w.content_scale_mode == Window.CONTENT_SCALE_MODE_CANVAS_ITEMS else 720.0
+	return clampf(h / maxf(real, 1.0), 0.3, 1.0)
 
 var _lo: Loading
 ## Экран загрузки живёт над сценами: появляется сразу по нажатию и держится до готовности.

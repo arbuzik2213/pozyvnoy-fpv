@@ -1229,7 +1229,7 @@ def person(n, src, H, rigged, flip=False, gun=False, n_tri=7000, rider=False, el
             a_[body, 1] = hd.y + (a_[body, 1] - hd.y) * 1.22
             a_[body, 0] *= 1.10
             # волосы, что свисают ниже платка, прижать к шее
-            low = (a_[:, 2] > hd.z - .16) & (a_[:, 2] <= hd.z - .015)
+            low = (a_[:, 2] > hd.z - .16) & (a_[:, 2] <= hd.z - .015) & (np.abs(a_[:, 0]) < .15) & ((a_[:, 2] > hd.z - .10) | (np.abs(a_[:, 0]) < .09))
             r_ = np.hypot(a_[low, 0], a_[low, 1] - hd.y)
             g_ = np.minimum(1, .062 / np.maximum(r_, 1e-6))
             g_ = np.where(a_[low, 2] > hd.z - .085, g_, np.minimum(1, g_ * 1.9))

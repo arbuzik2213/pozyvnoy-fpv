@@ -58,7 +58,10 @@ func begin(at := Vector3.INF, from := Vector3.INF) -> bool:
 		if p.role == "civil" and p.state != Person.DEAD and p.global_position.distance_to(place) < 120.0:
 			p._run_from(place)
 	_make_flag()
-	f._say("Гнездо: наши штурмуют дом. Прикрой их сверху.", ["as_go"])
+	if f.me != null:
+		f._say("Клён: к бою! Прикрываем друг друга.")
+	else:
+		f._say("Гнездо: наши штурмуют дом. Прикрой их сверху.", ["as_go"])
 	return true
 
 func _add(mine: bool) -> void:

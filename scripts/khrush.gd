@@ -23,7 +23,7 @@ func setup(seed_: int, floors: int, dmg: float, bays := 0) -> void:
 	_bays = bays if bays > 0 else _rng.randi_range(13, 19)
 
 func _ready() -> void:
-	for k in ["wall", "seam", "glass", "dark", "inside", "slab", "soot", "brick", "wood"]:
+	for k in ["wall", "seam", "glass", "dark", "inside", "slab", "soot", "brick", "wood", "balc", "frame"]:
 		var st := SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
 		_v[k] = st
@@ -132,6 +132,11 @@ func _bay(x: float, f: int, side: float, b: int, gone: bool, hit: bool) -> void:
 		_box("wall", Vector3(cx, y + FL - up * 0.5, z), Vector3(ww, up, 0.3))
 	_quad("seam", x, y + FL * 0.5, z + side * 0.154, 0.07, FL, side)
 	_quad("seam", cx, y, z + side * 0.155, BAY, 0.07, side)
+	# водосточная труба, подоконник
+	if b % 5 == 4 and f == 0:
+		_box("seam", Vector3(x + 0.1, _floors * FL * 0.5, z + side * 0.22), Vector3(0.13, _floors * FL, 0.13))
+	if not door and not balc:
+		_box("frame", Vector3(cx, y + sill - 0.02, z + side * 0.2), Vector3(ww + 0.16, 0.04, 0.16))
 	if door:
 		_box("slab", Vector3(cx, y + 2.35, z + side * 0.8), Vector3(2.4, 0.15, 1.6))
 		return
@@ -147,12 +152,12 @@ func _bay(x: float, f: int, side: float, b: int, gone: bool, hit: bool) -> void:
 		boxes.append([Vector3(cx, wy, z - side * 0.05), Vector3(ww, wh, 0.06)])
 	if not broken:
 		for o: float in [-0.5, 0.06, 0.5]:
-			_box("seam", Vector3(cx + o * ww, wy, z - side * 0.04), Vector3(0.07, wh, 0.08))
+			_box("frame", Vector3(cx + o * ww, wy, z - side * 0.02), Vector3(0.07, wh, 0.09))
 		for o: float in [-0.5, 0.5]:
-			_box("seam", Vector3(cx, wy + o * wh, z - side * 0.04), Vector3(ww, 0.07, 0.08))
+			_box("frame", Vector3(cx, wy + o * wh, z - side * 0.02), Vector3(ww, 0.07, 0.09))
 	if balc and _rng.randf() > _dmg * 0.5:
 		_box("slab", Vector3(cx, y + 0.02, z + side * 0.6), Vector3(BAY - 0.1, 0.14, 1.1))
-		_box("seam" if _rng.randf() < 0.5 else "wood", Vector3(cx, y + 0.6, z + side * 1.13), Vector3(BAY - 0.15, 0.95, 0.05))
+		_box("balc" if _rng.randf() < 0.75 else "wood", Vector3(cx, y + 0.6, z + side * 1.13), Vector3(BAY - 0.15, 0.95, 0.05))
 		for o: float in [-1.0, 1.0]:
 			_box("seam", Vector3(cx + o * (BAY * 0.5 - 0.1), y + 0.6, z + side * 0.65), Vector3(0.05, 0.95, 1.0))
 
@@ -215,7 +220,7 @@ func _tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, n: Ve
 
 func _box(k: String, p: Vector3, s: Vector3, b := Basis.IDENTITY) -> void:
 	var st: SurfaceTool = _v[k]
-	if _rec and (k != "seam" or (s.y > 0.5 and s.x > 1.5)):
+	if _rec and (k not in ["seam", "frame"] or (s.y > 0.5 and s.x > 1.5)):
 		boxes.append([p, s, b])
 	var e := s * 0.5
 	for ax in 3:
@@ -246,7 +251,7 @@ func _commit() -> void:
 	soot.albedo_texture = _soot_tex()
 	soot.albedo_color = Color(0.02, 0.018, 0.015, 0.85)
 	soot.roughness = 1.0
-	var mats := {"wall": Mats.world("painted_plaster_wall", 3.4, tint * 1.05), "seam": Mats.flat(Color(0.42, 0.41, 0.38)), "glass": glass,
+	var mats := {"frame": Mats.flat(Color(0.80, 0.80, 0.77), 0.7), "balc": Mats.flat([Color(0.35, 0.48, 0.55), Color(0.55, 0.42, 0.28), Color(0.42, 0.52, 0.38), Color(0.62, 0.58, 0.50)][_rng.randi() % 4], 0.85), "wall": Mats.world("brick_wall_006", 1.9, [Color(1.0, 0.94, 0.82), Color(0.95, 0.86, 0.74), Color(0.86, 0.84, 0.82)][_rng.randi() % 3] * 1.25) if _rng.randf() < 0.45 else Mats.world("painted_plaster_wall", 3.4, tint * 1.05), "seam": Mats.flat(Color(0.42, 0.41, 0.38)), "glass": glass,
 		"dark": Mats.flat(Color(0.015, 0.014, 0.013)), "inside": Mats.inner(Color(1.25, 1.22, 1.16), "decrepit_wallpaper"),
 		"slab": Mats.inner(Color(1.0, 1.0, 0.98), "concrete_floor_worn_001"), "soot": soot, "brick": Mats.world("brick_wall_006", 1.8), "wood": Mats.world("brown_planks_03", 1.6)}
 	var mesh := ArrayMesh.new()

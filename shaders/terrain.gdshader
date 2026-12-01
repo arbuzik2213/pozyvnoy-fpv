@@ -55,6 +55,9 @@ void fragment() {
 	vec2 fl = abs(fq - fc * vec2(250.0, 230.0));
 	float in_f = (1.0 - smoothstep(107.0, 112.0, fl.x + (n2 - 0.5) * 5.0)) * (1.0 - smoothstep(97.0, 102.0, fl.y + (n2 - 0.5) * 5.0)) * (1.0 - smoothstep(0.1, 0.22, m.g));
 	float fh = hash(fc + 17.0);
+	// вблизи земля не мыльная: мелкая фактура поверх
+	float dk = smoothstep(26.0, 4.0, far_d);
+	if (dk > 0.0) { float fd = vn(p * 9.0) * 0.6 + vn(p * 27.0) * 0.4; s *= mix(1.0, 0.72 + 0.56 * fd, dk); g *= mix(1.0, 0.80 + 0.40 * fd, dk); d *= mix(1.0, 0.78 + 0.44 * fd, dk); }
 	float row = sin((fh > 0.5 ? fq.x : fq.y) * 2.6) * smoothstep(140.0, 25.0, far_d);
 	vec3 crop = fh < 0.34 ? vec3(0.62, 0.84, 0.50) : fh < 0.62 ? vec3(1.30, 1.06, 0.56) : fh < 0.8 ? vec3(0.96, 0.98, 0.76) : vec3(0.82, 1.0, 0.70);
 	g *= mix(vec3(1.0), crop * (1.0 + 0.08 * row), in_f);

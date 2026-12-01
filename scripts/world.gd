@@ -208,6 +208,8 @@ func _make_mix() -> void:
 			if p.distance_to(center) < 255.0 or p.distance_to(city) < 310.0 or p.distance_to(town) < 180.0:
 				c.b = 0.0
 				c.g = 0.25
+			if p.distance_to(Vector2(home.x, home.z)) < 70.0:
+				c = Color(0, 0.42, 0, 0)
 			for bb in bases:
 				if p.distance_to(Vector2(bb.x, bb.z)) < 82.0:
 					c = Color(0, 0.5, 0, 0)
