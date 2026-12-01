@@ -8,7 +8,7 @@ void fragment() {
 	float asp = SCREEN_PIXEL_SIZE.y / SCREEN_PIXEL_SIZE.x;
 	vec2 q = c * vec2(asp, 1.0);
 	float r2 = dot(q, q);
-	vec2 uv = 0.5 + c * (1.0 + k * (0.22 * r2 - 0.17));
+	vec2 uv = 0.5 + c * (1.0 + k * (0.13 * r2 - 0.17));
 	vec3 col = texture(screen, uv).rgb;
 	vec3 bl = (texture(screen, uv + SCREEN_PIXEL_SIZE * vec2(1.5, 0.0)).rgb + texture(screen, uv - SCREEN_PIXEL_SIZE * vec2(0.0, 1.5)).rgb) * 0.5;
 	col += (col - bl) * 0.35 * k;

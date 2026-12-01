@@ -303,9 +303,11 @@ func mate_say(i: int, t: String) -> void:
 	l.text = CREW[i][0] + ": " + t
 	l.width = 900
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var lid := l.get_instance_id()
 	get_tree().create_timer(6.0).timeout.connect(func() -> void:
-		if is_instance_valid(l):
-			l.text = CREW[i][0])
+		var o := instance_from_id(lid) as Label3D
+		if o != null:
+			o.text = CREW[i][0])
 
 # ---------- поворот головы ----------
 var _swiped := 0.0

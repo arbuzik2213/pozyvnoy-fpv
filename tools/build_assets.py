@@ -1313,6 +1313,24 @@ def person(n, src, H, rigged, flip=False, gun=False, n_tri=7000, rider=False, el
     export(n, None, px, anim=True)
 
 
+def rc_tx():
+    load('tx')
+    lit()
+    o = join()
+    decimate(o, 9000)
+    a = co(o)[:, :2]
+    w, v = np.linalg.eigh(np.cov((a - a.mean(0)).T))
+    ang = math.degrees(math.atan2(v[1, 1], v[0, 1]))
+    # лицевая сторона смотрела в (+.8, -1): после поворота должна смотреть в -Y
+    yaw = min((-ang + 180 * k for k in range(-2, 3)), key=lambda y: abs(y + 39))
+    print('## tx yaw', round(yaw, 1))
+    place(o, yaw, .20, axis=0)
+    atlas(o, 1024)
+    export('tx', o, 1024)
+    render('tx', [o], eye=Vector((.3, -1, .4)), path='out/tx_0.png')
+    render('tx', [o], eye=Vector((.2, -.2, 1)), path='out/tx_1.png')
+
+
 def fpgun():
     """Вид от первого лица: автомат и две руки в перчатках на нём."""
     load('ak')
@@ -1456,7 +1474,7 @@ JOBS = [
     ('sol_cap', lambda: person('sol_cap', 'sol_cap', 1.82, True, gun=True, n_tri=9000, px=2048)),
     ('ural', lambda: simple('ural', 'ural', 180, 7.4, n_tri=8600, px=1024)),
     ('kamaz2', lambda: simple('kamaz2', 'kamaz2', 180, 7.6, n_tri=12000, px=1024)),
-    ('tx', lambda: simple('tx', 'tx', 0, .20, axis=0, n_tri=9000, px=1024)),
+    ('tx', rc_tx),
     ('medkit', lambda: simple('medkit', 'medkit', 0, .26, axis=2, n_tri=1800, px=512)),
     ('fpgun', fpgun),
     ('rider_ua', lambda: person('rider_ua', 'sol_ua', 1.82, True, rider=True, n_tri=3800)),

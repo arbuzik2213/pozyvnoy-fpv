@@ -251,7 +251,7 @@ func _commit() -> void:
 	soot.albedo_texture = _soot_tex()
 	soot.albedo_color = Color(0.02, 0.018, 0.015, 0.85)
 	soot.roughness = 1.0
-	var mats := {"frame": Mats.flat(Color(0.80, 0.80, 0.77), 0.7), "balc": Mats.flat([Color(0.35, 0.48, 0.55), Color(0.55, 0.42, 0.28), Color(0.42, 0.52, 0.38), Color(0.62, 0.58, 0.50)][_rng.randi() % 4], 0.85), "wall": Mats.world("brick_wall_006", 1.9, [Color(1.0, 0.94, 0.82), Color(0.95, 0.86, 0.74), Color(0.86, 0.84, 0.82)][_rng.randi() % 3] * 1.25) if _rng.randf() < 0.45 else Mats.world("painted_plaster_wall", 3.4, tint * 1.05), "seam": Mats.flat(Color(0.42, 0.41, 0.38)), "glass": glass,
+	var mats := {"frame": Mats.flat(Color(0.80, 0.80, 0.77), 0.7), "balc": Mats.flat([Color(0.35, 0.48, 0.55), Color(0.55, 0.42, 0.28), Color(0.42, 0.52, 0.38), Color(0.62, 0.58, 0.50)][_rng.randi() % 4], 0.85), "wall": Mats.world("brick_wall_006", 1.9, [Color(0.70, 0.78, 0.82), Color(0.74, 0.74, 0.72), Color(0.62, 0.66, 0.68)][_rng.randi() % 3]) if _rng.randf() < 0.45 else Mats.world("painted_plaster_wall", 3.4, tint * 1.05), "seam": Mats.flat(Color(0.42, 0.41, 0.38)), "glass": glass,
 		"dark": Mats.flat(Color(0.015, 0.014, 0.013)), "inside": Mats.inner(Color(1.25, 1.22, 1.16), "decrepit_wallpaper"),
 		"slab": Mats.inner(Color(1.0, 1.0, 0.98), "concrete_floor_worn_001"), "soot": soot, "brick": Mats.world("brick_wall_006", 1.8), "wood": Mats.world("brown_planks_03", 1.6)}
 	var mesh := ArrayMesh.new()

@@ -487,9 +487,11 @@ func _support(k: float) -> void:
 		return
 	me.supports -= 1
 	_say("Гнездо: борт вылетел, восемь секунд. Пригнись!")
+	var bid := best.get_instance_id()
 	get_tree().create_timer(8.0).timeout.connect(func() -> void:
-		if is_instance_valid(best) and not ended:
-			_explode(best.global_position + Vector3(0, 0.5, 0), k, null, Vector3.DOWN))
+		var o := instance_from_id(bid) as Person
+		if o != null and not ended:
+			_explode(o.global_position + Vector3(0, 0.5, 0), k, null, Vector3.DOWN))
 
 func hold_still(on: bool) -> void:
 	if me != null:
@@ -1041,11 +1043,13 @@ func _cmd_arty() -> void:
 		if v.marked and not v.dead:
 			arty -= 1
 			_say("Гнездо: принял, %s. Двенадцать секунд." % v.info["name"], ["arty_ok"])
+			var vid := v.get_instance_id()
 			for i in 4:
 				get_tree().create_timer(12.0 + i * 1.1).timeout.connect(func() -> void:
-					if is_instance_valid(v) and not ended:
+					var o := instance_from_id(vid) as Vehicle
+					if o != null and not ended:
 						var s := 14.0 - i * 3.0
-						var p: Vector3 = v.global_position + Vector3(randfn(0, s * 0.5), 0, randfn(0, s * 0.5))
+						var p: Vector3 = o.global_position + Vector3(randfn(0, s * 0.5), 0, randfn(0, s * 0.5))
 						_explode(world.on(p.x, p.z), 2.4, null, Vector3.DOWN))
 			return
 	_say("Гнездо: нет меток. Нужен разведчик.", ["no_mark"])
@@ -2588,11 +2592,14 @@ func _test_12() -> void:
 	sh.position.y = world.h(sh.position.x, sh.position.z)
 	sh.rotation.y = atan2(-(me.global_position - sh.global_position).x, -(me.global_position - sh.global_position).z)
 	var hp0 := me.hp
-	for q in 120:
+	var shot_n := 0
+	for q in 400:
+		shot_n += int(sh.state == Person.SHOOT and sh._at_me)
 		sh.state = Person.IDLE if sh.state == Person.HIDE else sh.state
 		sh.tick(0.1, 14.0)
 		if me.hp < hp0:
 			break
+	printerr("PHYS foe aimed ticks ", shot_n)
 	printerr("PHYS foe state ", sh.state, " at me ", sh._at_me, " seen ", sh.seen, " los ", sh.los(me.eye()))
 	printerr("PHYS foe shoots me ", me.hp < hp0, " hp ", int(me.hp))
 	for a in ["push", "flank", "storm", "follow", "grenade"]:

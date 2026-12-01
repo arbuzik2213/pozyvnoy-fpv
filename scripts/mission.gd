@@ -268,7 +268,7 @@ func unseat() -> void:
 	var v := me.seat
 	me.seat = null
 	me._cap.disabled = false
-	var p := v.global_position + v.global_transform.basis.z * (v._size.z * 0.5 + 1.2)
+	var p := v.global_position + v.global_transform.basis.z * (v._size.z * 0.5 + 2.4) + v.global_transform.basis.x * 2.6
 	me.place(world.on(p.x, p.z))
 	me.yaw = v.rotation.y + PI
 

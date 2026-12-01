@@ -41,6 +41,7 @@ var wound := 0.0          # ранен и лежит, ещё можно подн
 var nick := ""
 var _way: Array = []      # обход: точки по порядку
 var _bubble: Label3D
+var _bubble_t := 0.0
 var kit := {}             # что несёт свой боец: bat, parts
 var helping := false
 var _inside := false
@@ -242,6 +243,11 @@ var acc := 0.0
 var near := true
 ## Вызывается планировщиком вылета: рядом каждый кадр, далеко пару раз в секунду.
 func tick(dt: float, dist: float) -> void:
+	if _bubble_t > 0.0:
+		_bubble_t -= dt
+		if _bubble_t <= 0.0 and is_instance_valid(_bubble):
+			_bubble.queue_free()
+			_bubble = null
 	if state == DEAD:
 		dead_t += dt
 		if wound > 0.0:
@@ -341,10 +347,7 @@ func speak(t: String) -> void:
 		_bubble.visibility_range_end = 40.0
 		add_child(_bubble)
 	_bubble.text = t
-	var b := _bubble
-	get_tree().create_timer(4.0).timeout.connect(func() -> void:
-		if is_instance_valid(b) and b.text == t:
-			b.queue_free())
+	_bubble_t = 4.0
 	if flight.me != null:
 		flight.me.feed("%s: %s" % [tr(nick), t])
 		if global_position.distance_to(flight.me.global_position) < 14.0:
@@ -457,7 +460,8 @@ func _see_me() -> bool:
 		state = ALERT
 		goal = _cover(m.eye()) if hp < 2 or _rng.randf() < 0.5 else global_position + Vector3(to.x, 0, to.z).normalized().rotated(Vector3.UP, _rng.randf_range(-0.8, 0.8)) * 9.0
 		return true
-	if state == ALERT and flat_dist(goal) > 1.5 and _rng.randf() < 0.8:
+	# перебежка короткая: упёрся или не успел — снова стреляет
+	if state == ALERT and flat_dist(goal) > 1.5 and _vel > 0.8 and _rng.randf() < 0.85:
 		return true
 	_at_me = true
 	state = SHOOT
