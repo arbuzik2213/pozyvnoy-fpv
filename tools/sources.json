@@ -243,5 +243,54 @@
   "name": "VR Headset Free Model",
   "user": "btrseller",
   "lic": "by"
+ },
+ "fparms": {
+  "path": "?",
+  "uid": "8416c380544949bb9b224278819cbe6b",
+  "name": "FP Arms",
+  "user": "bumstrum",
+  "lic": "by"
+ },
+ "ural": {
+  "path": "?",
+  "uid": "f953c51a5dbc4a15949f4dcc0905c4e8",
+  "name": "Ural 4320",
+  "user": "davidbroutian",
+  "lic": "by"
+ },
+ "kamaz2": {
+  "path": "?",
+  "uid": "e86a62f4b8c84e03b2c6e32c51474bc7",
+  "name": "Kamaz 5330",
+  "user": "davidbroutian",
+  "lic": "by"
+ },
+ "sol_x": {
+  "path": "?",
+  "uid": "9b73b36ba2184bd1bde5b42810752b69",
+  "name": "Soldier Crouched Alert Anim",
+  "user": "britdawgmasterfunk",
+  "lic": "by"
+ },
+ "sol_cap": {
+  "path": "?",
+  "uid": "cc995450452744ec8f852d8bf5f335d6",
+  "name": "Army soldier Character",
+  "user": "joneborden123",
+  "lic": "by"
+ },
+ "tx": {
+  "path": "?",
+  "uid": "b604ff776f9a44ce89e2e2a3c2eae9a5",
+  "name": "RC Controller",
+  "user": "gorzi90",
+  "lic": "by"
+ },
+ "medkit": {
+  "path": "?",
+  "uid": "011c33c121284bc88bb765a85511dae1",
+  "name": "Tactical FIRST AID KIT",
+  "user": "ruskoschey",
+  "lic": "by"
  }
 }

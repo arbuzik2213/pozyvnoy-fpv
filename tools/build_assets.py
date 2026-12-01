@@ -997,8 +997,10 @@ def build_rig(o, H):
     return arm
 
 
-def person(n, src, H, rigged, flip=False, gun=False, n_tri=7000, rider=False, elder=None):
+def person(n, src, H, rigged, flip=False, gun=False, n_tri=7000, rider=False, elder=None, drop=(), px=1024):
     load(src)
+    for x in [x for x in meshes() if any(d in x.name for d in drop)]:
+        bpy.data.objects.remove(x)
     if rigged:
         arm = [o for o in bpy.data.objects if o.type == 'ARMATURE'][0]
         ms = meshes()
@@ -1216,6 +1218,17 @@ def person(n, src, H, rigged, flip=False, gun=False, n_tri=7000, rider=False, el
         hz = co(o)[:, 2].max()
         cz, rr = (hd.z + hz) / 2 + .02, (hz - hd.z) * .56
         if elder == 'f':
+            a_ = co(o)
+            top = a_[:, 2] > hd.z - .015
+            v_ = a_[top] - np.array([0, hd.y + .02, cz])
+            q_ = np.linalg.norm(v_ / np.array([rr * .80, rr * .90, rr * 1.02]), axis=1)
+            face = (v_[:, 1] < -rr * .35)
+            f_ = np.where((q_ > 1) & ~face, 1 / np.maximum(q_, 1e-6), 1.0)
+            a_[top] = np.array([0, hd.y + .02, cz]) + v_ * f_[:, None]
+            body = (a_[:, 2] < hd.z - .02) & (a_[:, 2] > rest['Hips'].translation.z - .1) & (np.abs(a_[:, 0]) < .20)
+            a_[body, 1] = hd.y + (a_[body, 1] - hd.y) * 1.22
+            a_[body, 0] *= 1.10
+            put(o, a_)
             # платок и длинная юбка
             bpy.ops.mesh.primitive_uv_sphere_add(radius=1, segments=20, ring_count=12, location=(0, hd.y + .025, cz), scale=(rr * .88, rr * .98, rr * 1.08))
             x = bpy.context.object
@@ -1275,13 +1288,107 @@ def person(n, src, H, rigged, flip=False, gun=False, n_tri=7000, rider=False, el
         for i, fr in enumerate((1, 9)):
             pose(fr)
             render(f'{n}_{clip}', [o], eye=Vector((-.9, -1, .25)), w=300, h=300, path=f'out/{n}_{clip}_{i}.png')
-    atlas(o, 1024)
+    atlas(o, px)
     setact(arm, done['Ride' if rider else 'Idle'])
     pose(1)
     for x in list(bpy.context.scene.objects):
         if x not in (o, arm):
             bpy.data.objects.remove(x)
-    export(n, None, 1024, anim=True)
+    export(n, None, px, anim=True)
+
+
+def fpgun():
+    """Вид от первого лица: автомат и две руки в перчатках на нём."""
+    load('ak')
+    for x in [x for x in meshes() if x.name.startswith(('Round', 'Shell'))]:
+        bpy.data.objects.remove(x)
+    g = join()
+    a = co(g)
+    k = .94 / np.ptp(a[:, 1])
+    grip = Vector((np.array([-.8, -15.5, -8.0]) - 0) * k)
+    put(g, a * k - np.array(grip))
+    decimate(g, 9000)
+    gun_mats = [g]
+    before = set(bpy.context.scene.objects)
+    bpy.ops.import_scene.gltf(filepath=os.path.abspath('raw/fparms.glb'))
+    new = [x for x in bpy.context.scene.objects if x not in before]
+    arm = [x for x in new if x.type == 'ARMATURE'][0]
+    m = [x for x in new if x.type == 'MESH' and not x.name.startswith('Icosphere')][0]
+    print('## arms bones', [(b.name, tuple(round(v, 3) for v in (arm.matrix_world @ b.head_local))) for b in arm.data.bones][:60])
+    for pb in arm.pose.bones:
+        pb.rotation_mode = 'QUATERNION'
+
+    def B(s):
+        return [b for b in arm.pose.bones if b.name.startswith(s)]
+    W = lambda pb: arm.matrix_world @ pb.head
+    # пальцы сжать вокруг рукоятки: ось сгиба вдоль костяшек
+    for S in 'LR':
+        idx, pnk, wr = B(f'{S}_point1')[0], B(f'{S}_pink1')[0], B(f'{S}_wrist')[0]
+        ax = (W(pnk) - W(idx)).normalized()
+        palm = (W(idx) - W(wr)).normalized().cross(ax).normalized()
+        tip = W(B(f'{S}_point3')[0]) - W(idx)
+        sg = 1 if palm.dot(tip) > 0 else -1
+        for f, degs in (('point', (30, 46, 30) if S == 'L' else (14, 30, 20)), ('middle', (46, 52, 34)), ('ring', (50, 54, 34)), ('pink', (52, 54, 34)), ('thumb', (6, 14, 18))):
+            for i, d in enumerate(degs):
+                pb = B(f'{S}_{f}{i + 1}')
+                if not pb:
+                    continue
+                pb = pb[0]
+                bpy.context.view_layer.update()
+                mw = arm.matrix_world @ pb.matrix
+                for s_ in ((1,) if f != 'thumb' else (1,)):
+                    Rm = Matrix.Rotation(math.radians(d) * sg * s_, 4, ax)
+                    T = Matrix.Translation(mw.translation)
+                    pb.matrix = arm.matrix_world.inverted() @ (T @ Rm @ T.inverted() @ mw)
+    bpy.context.view_layer.update()
+    P = {S: (W(B(f'{S}_elbow')[0]).copy(), W(B(f'{S}_wrist')[0]).copy(), W(B(f'{S}_middle1')[0]).copy(), W(B(f'{S}_point1')[0]).copy(), W(B(f'{S}_pink1')[0]).copy()) for S in 'LR'}
+    print('## arms pts', {k_: [tuple(round(c, 3) for c in v) for v in q] for k_, q in P.items()})
+    dg = bpy.context.evaluated_depsgraph_get()
+    me = bpy.data.meshes.new_from_object(m.evaluated_get(dg))
+    me.transform(m.matrix_world)
+    sk = bpy.data.objects.new('hands', me)
+    bpy.context.scene.collection.objects.link(sk)
+    for x in new:
+        try:
+            bpy.data.objects.remove(x)
+        except ReferenceError:
+            pass
+    parts = []
+    mid = (P['L'][1].x + P['R'][1].x) / 2
+    for S in 'LR':
+        o = sk.copy()
+        o.data = sk.data.copy()
+        bpy.context.scene.collection.objects.link(o)
+        side = 1 if P[S][1].x > mid else -1
+        cut(o, lambda v: (v.x - mid) * side > 0)
+        el, w, md, ix, pk = P[S]
+        kk = .27 / (w - el).length
+        # база руки: вперёд от локтя к запястью, вбок вдоль костяшек
+        f0 = (md - w).normalized()
+        l0 = (ix - pk).normalized()
+        l0 = (l0 - f0 * l0.dot(f0)).normalized()
+        M0 = Matrix((l0, f0, l0.cross(f0))).transposed()
+        if S == 'R':
+            # кисть сбоку рукоятки: пальцы вперёд-влево, указательный вверх
+            f1, l1 = Vector((-.30, .90, .10)).normalized(), Vector((.10, .20, 1)).normalized()
+            goal = Vector((.030, -.075, -.015))
+        else:
+            # ладонь снизу цевья: пальцы вправо-вперёд, костяшки вдоль ствола
+            f1, l1 = Vector((.62, .55, .30)).normalized(), Vector((-.45, 1, .05)).normalized()
+            goal = Vector((-.070, .205, .015))
+        l1 = (l1 - f1 * l1.dot(f1)).normalized()
+        M1 = Matrix((l1, f1, l1.cross(f1))).transposed()
+        R = (M1 @ M0.inverted()).to_4x4()
+        o.data.transform(Matrix.Translation(goal) @ R @ Matrix.Scale(kk, 4) @ Matrix.Translation(-w))
+        parts.append(o)
+    bpy.data.objects.remove(sk)
+    o = join([g] + parts)
+    atlas(o, 2048)
+    export('fpgun', o, 2048)
+    render('fpgun', [o], eye=Vector((.25, -1, .35)), path='out/fpgun_0.png', w=500, h=400)
+    render('fpgun', [o], eye=Vector((-1, .3, .2)), path='out/fpgun_1.png', w=500, h=400)
+    render('fpgun', [o], eye=Vector((.3, .1, 1)), path='out/fpgun2_0.png', w=500, h=400)
+    render('fpgun', [o], eye=Vector((1, .2, -.2)), path='out/fpgun2_1.png', w=500, h=400)
 
 
 JOBS = [
@@ -1327,8 +1434,15 @@ JOBS = [
     ('pine_a', lambda: tree('pine_a', 'pines', ('Cylinder.001',), 15)),
     ('shrub_a', lambda: shrub('shrub_a', 'shrub_01', 1.3, 900)),
     ('shrub_b', lambda: shrub('shrub_b', 'shrub_03', 1.0, 900)),
-    ('sol_ua', lambda: person('sol_ua', 'sol_ua', 1.82, True, gun=True, n_tri=5200)),
-    ('sol_ru', lambda: person('sol_ru', 'sol_ru', 1.82, True, gun=True, n_tri=5200)),
+    ('sol_ua', lambda: person('sol_ua', 'sol_ua', 1.82, True, gun=True, n_tri=11000, px=2048)),
+    ('sol_ru', lambda: person('sol_ru', 'sol_ru', 1.82, True, gun=True, n_tri=11000, px=2048)),
+    ('sol_x', lambda: person('sol_x', 'sol_x', 1.82, True, gun=True, n_tri=12000, drop=('ak74',), px=2048)),
+    ('sol_cap', lambda: person('sol_cap', 'sol_cap', 1.82, True, gun=True, n_tri=9000, px=2048)),
+    ('ural', lambda: simple('ural', 'ural', 180, 7.4, n_tri=8600, px=1024)),
+    ('kamaz2', lambda: simple('kamaz2', 'kamaz2', 180, 7.6, n_tri=12000, px=1024)),
+    ('tx', lambda: simple('tx', 'tx', 0, .20, axis=0, n_tri=9000, px=1024)),
+    ('medkit', lambda: simple('medkit', 'medkit', 0, .26, axis=2, n_tri=1800, px=512)),
+    ('fpgun', fpgun),
     ('rider_ua', lambda: person('rider_ua', 'sol_ua', 1.82, True, rider=True, n_tri=3800)),
     ('rider_ru', lambda: person('rider_ru', 'sol_ru', 1.82, True, rider=True, n_tri=3800)),
     ('fpv', fpv),

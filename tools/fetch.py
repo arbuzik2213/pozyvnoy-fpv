@@ -8,7 +8,13 @@ def g(u,p):
         except Exception as e: err=e
     else: print('FAIL',u,err);return
     open(p,'wb').write(d)
-S=json.load(open('tools/sources.json'));J=[('https://huggingface.co/datasets/allenai/objaverse/resolve/main/'+v['path'],f'raw/{k}.glb') for k,v in S.items()]
+S=json.load(open('tools/sources.json'))
+if any(v['path']=='?' for v in S.values()):
+    import gzip
+    P=json.loads(gzip.decompress(urllib.request.urlopen('https://huggingface.co/datasets/allenai/objaverse/resolve/main/object-paths.json.gz',timeout=300).read()))
+    for v in S.values():
+        if v['path']=='?': v['path']=P[v['uid']]
+J=[('https://huggingface.co/datasets/allenai/objaverse/resolve/main/'+v['path'],f'raw/{k}.glb') for k,v in S.items()]
 [os.remove(p) for p in ['raw/ual.glb'] if os.path.exists(p) and os.path.getsize(p)<9999]
 [os.remove(f'raw/{k}.glb') for k in ['mtlb'] if os.path.exists('raw/mtlb.glb') and not os.path.exists('raw/t80.glb')]
 J.append(('https://media.githubusercontent.com/media/clintcan/3d-fighter/HEAD/assets/animations/UAL1_Standard.glb','raw/ual.glb'))
